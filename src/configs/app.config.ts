@@ -8,8 +8,8 @@ export type AppConfig = {
 
 const appConfig: AppConfig = {
     apiPrefix: '/api',
-    authenticatedEntryPath: '/home',
-    unAuthenticatedEntryPath: '/sign-in',
+    authenticatedEntryPath: '/dashboard/executive',
+    unAuthenticatedEntryPath: '/login',
     locale: 'en',
     activeNavTranslation: false,
 }
