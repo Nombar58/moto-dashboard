@@ -45,31 +45,34 @@ function sanitizeJsonValue(
             return '[Circular]'
         }
         seen.add(value)
-
-        if (Array.isArray(value)) {
-            return value.map((item) => sanitizeJsonValue(item, seen))
-        }
-
-        const withToJson = value as { toJSON?: unknown }
-        if (typeof withToJson.toJSON === 'function') {
-            return sanitizeJsonValue(
-                (withToJson as { toJSON: () => unknown }).toJSON(),
-                seen,
-            )
-        }
-
-        const out: Record<string, Prisma.InputJsonValue | null> = {}
-        for (const [key, propValue] of Object.entries(value)) {
-            if (
-                propValue === undefined ||
-                typeof propValue === 'function' ||
-                typeof propValue === 'symbol'
-            ) {
-                continue
+        try {
+            if (Array.isArray(value)) {
+                return value.map((item) => sanitizeJsonValue(item, seen))
             }
-            out[key] = sanitizeJsonValue(propValue, seen)
+
+            const withToJson = value as { toJSON?: unknown }
+            if (typeof withToJson.toJSON === 'function') {
+                return sanitizeJsonValue(
+                    (withToJson as { toJSON: () => unknown }).toJSON(),
+                    seen,
+                )
+            }
+
+            const out: Record<string, Prisma.InputJsonValue | null> = {}
+            for (const [key, propValue] of Object.entries(value)) {
+                if (
+                    propValue === undefined ||
+                    typeof propValue === 'function' ||
+                    typeof propValue === 'symbol'
+                ) {
+                    continue
+                }
+                out[key] = sanitizeJsonValue(propValue, seen)
+            }
+            return out
+        } finally {
+            seen.delete(value)
         }
-        return out
     }
 
     return null

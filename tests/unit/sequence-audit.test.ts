@@ -211,4 +211,46 @@ describe('writeAuditLog', () => {
             },
         })
     })
+
+    it('preserves shared acyclic object references while guarding true circular references', async () => {
+        const create = vi.fn().mockResolvedValue({ id: 3 })
+        const tx = {
+            auditLog: { create },
+        } as unknown as DbTx
+
+        const sharedAddress = {
+            province: 'Bangkok',
+            weightKg: new Prisma.Decimal('10.5'),
+        }
+        const circularNode: Record<string, unknown> = { name: 'root' }
+        circularNode.self = circularNode
+
+        await writeAuditLog(tx, {
+            userId: 2,
+            action: AuditAction.UPDATE,
+            entityType: 'Customer',
+            entityId: 'CUST-01',
+            before: {
+                billingAddress: sharedAddress,
+                shippingAddress: sharedAddress,
+                items: [sharedAddress, sharedAddress],
+            },
+            after: circularNode,
+        })
+
+        expect(create).toHaveBeenCalledTimes(1)
+        const data = create.mock.calls[0][0].data
+        expect(data.beforeJson).toEqual({
+            billingAddress: { province: 'Bangkok', weightKg: '10.5' },
+            shippingAddress: { province: 'Bangkok', weightKg: '10.5' },
+            items: [
+                { province: 'Bangkok', weightKg: '10.5' },
+                { province: 'Bangkok', weightKg: '10.5' },
+            ],
+        })
+        expect(data.afterJson).toEqual({
+            name: 'root',
+            self: '[Circular]',
+        })
+    })
 })
