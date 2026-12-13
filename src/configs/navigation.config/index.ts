@@ -19,7 +19,7 @@ const navigationConfig: NavigationTree[] = [
         translateKey: 'nav.executiveDashboard',
         icon: 'executiveDashboard',
         type: NAV_ITEM_TYPE_ITEM,
-        authority: ['SUPER_ADMIN', 'EXECUTIVE'],
+        authority: ['SUPER_ADMIN', 'EXECUTIVE', 'PLANNER'],
         subMenu: [],
     },
     {
@@ -39,7 +39,14 @@ const navigationConfig: NavigationTree[] = [
         translateKey: 'nav.productionPlan',
         icon: 'productionPlan',
         type: NAV_ITEM_TYPE_ITEM,
-        authority: ['SUPER_ADMIN', 'EXECUTIVE', 'PLANNER', 'PRODUCTION'],
+        authority: [
+            'SUPER_ADMIN',
+            'EXECUTIVE',
+            'PLANNER',
+            'PURCHASE',
+            'STORE',
+            'PRODUCTION',
+        ],
         subMenu: [],
     },
     {
@@ -49,7 +56,7 @@ const navigationConfig: NavigationTree[] = [
         translateKey: 'nav.purchase',
         icon: 'purchase',
         type: NAV_ITEM_TYPE_ITEM,
-        authority: ['SUPER_ADMIN', 'EXECUTIVE', 'PURCHASE', 'PLANNER'],
+        authority: ['SUPER_ADMIN', 'EXECUTIVE', 'PLANNER', 'PURCHASE', 'STORE'],
         subMenu: [],
     },
     {
@@ -59,7 +66,7 @@ const navigationConfig: NavigationTree[] = [
         translateKey: 'nav.store',
         icon: 'store',
         type: NAV_ITEM_TYPE_ITEM,
-        authority: ['SUPER_ADMIN', 'EXECUTIVE', 'STORE'],
+        authority: ALL_ROLES,
         subMenu: [],
     },
     {
@@ -69,7 +76,14 @@ const navigationConfig: NavigationTree[] = [
         translateKey: 'nav.production',
         icon: 'production',
         type: NAV_ITEM_TYPE_ITEM,
-        authority: ['SUPER_ADMIN', 'EXECUTIVE', 'PRODUCTION'],
+        authority: [
+            'SUPER_ADMIN',
+            'EXECUTIVE',
+            'PLANNER',
+            'STORE',
+            'PRODUCTION',
+            'QA',
+        ],
         subMenu: [],
     },
     {
@@ -79,7 +93,14 @@ const navigationConfig: NavigationTree[] = [
         translateKey: 'nav.qa',
         icon: 'qa',
         type: NAV_ITEM_TYPE_ITEM,
-        authority: ['SUPER_ADMIN', 'EXECUTIVE', 'QA'],
+        authority: [
+            'SUPER_ADMIN',
+            'EXECUTIVE',
+            'PLANNER',
+            'STORE',
+            'PRODUCTION',
+            'QA',
+        ],
         subMenu: [],
     },
     {

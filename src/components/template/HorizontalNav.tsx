@@ -26,7 +26,7 @@ const HorizontalNav = ({
         <HorizontalMenuContent
             navigationTree={navigationTree}
             routeKey={currentRouteKey}
-            userAuthority={session?.user?.authority || []}
+            userAuthority={session?.role ? [session.role] : []}
             translationSetup={translationSetup}
         />
     )

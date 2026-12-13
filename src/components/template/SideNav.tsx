@@ -8,6 +8,7 @@ import useTheme from '@/utils/hooks/useTheme'
 import useCurrentSession from '@/utils/hooks/useCurrentSession'
 import useNavigation from '@/utils/hooks/useNavigation'
 import queryRoute from '@/utils/queryRoute'
+import { getDefaultRouteForRole } from '@/lib/auth/rbac'
 import appConfig from '@/configs/app.config'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
@@ -59,6 +60,10 @@ const SideNav = ({
 
     const currentRouteKey = route?.key || ''
     const { session } = useCurrentSession()
+    const userAuthority = session?.role ? [session.role] : []
+    const entryPath = session
+        ? getDefaultRouteForRole(session.role, session.department)
+        : appConfig.authenticatedEntryPath
 
     return (
         <div
@@ -71,7 +76,7 @@ const SideNav = ({
             )}
         >
             <Link
-                href={appConfig.authenticatedEntryPath}
+                href={entryPath}
                 className="side-nav-header flex flex-col justify-center"
                 style={{ height: HEADER_HEIGHT }}
             >
@@ -95,7 +100,7 @@ const SideNav = ({
                         routeKey={currentRouteKey}
                         direction={direction}
                         translationSetup={translationSetup}
-                        userAuthority={session?.user?.authority || []}
+                        userAuthority={userAuthority}
                     />
                 </ScrollBar>
             </div>

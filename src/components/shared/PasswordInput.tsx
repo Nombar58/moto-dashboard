@@ -1,6 +1,8 @@
+'use client'
+
 import { useState } from 'react'
 import { Input, InputProps } from '@/components/ui/Input'
-import { HiOutlineEyeOff, HiOutlineEye } from 'react-icons/hi'
+import { PiEyeDuotone, PiEyeSlashDuotone } from 'react-icons/pi'
 import type { MouseEvent, Ref } from 'react'
 
 interface PasswordInputProps extends InputProps {
@@ -11,9 +13,11 @@ interface PasswordInputProps extends InputProps {
 const PasswordInput = (props: PasswordInputProps) => {
     const { onVisibleChange, ref, ...rest } = props
 
-    const [pwInputType, setPwInputType] = useState('password')
+    const [pwInputType, setPwInputType] = useState<'password' | 'text'>(
+        'password',
+    )
 
-    const onPasswordVisibleClick = (e: MouseEvent<HTMLSpanElement>) => {
+    const onPasswordVisibleClick = (e: MouseEvent<HTMLButtonElement>) => {
         e.preventDefault()
         const nextValue = pwInputType === 'password' ? 'text' : 'password'
         setPwInputType(nextValue)
@@ -26,17 +30,22 @@ const PasswordInput = (props: PasswordInputProps) => {
             ref={ref}
             type={pwInputType}
             suffix={
-                <span
-                    className="cursor-pointer select-none text-xl"
-                    role="button"
+                <button
+                    type="button"
+                    aria-label={
+                        pwInputType === 'password'
+                            ? 'Show password'
+                            : 'Hide password'
+                    }
+                    className="cursor-pointer select-none text-xl text-gray-500 hover:text-primary"
                     onClick={onPasswordVisibleClick}
                 >
                     {pwInputType === 'password' ? (
-                        <HiOutlineEyeOff />
+                        <PiEyeSlashDuotone aria-hidden="true" />
                     ) : (
-                        <HiOutlineEye />
+                        <PiEyeDuotone aria-hidden="true" />
                     )}
-                </span>
+                </button>
             }
         />
     )

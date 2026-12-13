@@ -94,7 +94,7 @@ const StackedSideNav = ({
                 mode={mode}
                 direction={direction}
                 navigationTree={navigationTree}
-                userAuthority={session?.user?.authority || []}
+                userAuthority={session?.role ? [session.role] : []}
                 selectedMenu={selectedMenu}
                 t={t as TranslationFn}
                 onChange={handleChange}
@@ -122,7 +122,7 @@ const StackedSideNav = ({
                         routeKey={currentRouteKey}
                         direction={direction}
                         translationSetup={translationSetup}
-                        userAuthority={session?.user?.authority || []}
+                        userAuthority={session?.role ? [session.role] : []}
                         onCollapse={handleCollpase}
                     />
                 )}
