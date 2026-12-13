@@ -1,0 +1,34 @@
+@page {
+	size: A4;
+	margin: 12mm;
+}
+
+@media print {
+	html,
+	body {
+		background: #ffffff !important;
+		color: #191b23 !important;
+		-webkit-print-color-adjust: exact;
+		print-color-adjust: exact;
+	}
+
+	.side-nav,
+	.header,
+	.no-print,
+	.erp-table-toolbar,
+	.erp-table-pagination,
+	.drawer-portal,
+	.dialog-portal {
+		display: none !important;
+	}
+
+	.print-a4-frame {
+		width: 100% !important;
+		max-width: 100% !important;
+		margin: 0 !important;
+		padding: 0 !important;
+		border: none !important;
+		box-shadow: none !important;
+		background: #ffffff !important;
+	}
+}

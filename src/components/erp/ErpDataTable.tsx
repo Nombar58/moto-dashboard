@@ -1,0 +1,194 @@
+'use client'
+
+import { useState, type ReactNode } from 'react'
+import classNames from 'classnames'
+import {
+    useReactTable,
+    getCoreRowModel,
+    getFilteredRowModel,
+    getSortedRowModel,
+    getPaginationRowModel,
+    flexRender,
+    type ColumnDef,
+    type SortingState,
+} from '@tanstack/react-table'
+import { PiMagnifyingGlassDuotone } from 'react-icons/pi'
+import Table from '@/components/ui/Table'
+import Input from '@/components/ui/Input'
+import Pagination from '@/components/ui/Pagination'
+
+const { THead, TBody, Tr, Th, Td, Sorter } = Table
+
+export interface ErpDataTableProps<T> {
+    data: T[]
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    columns: ColumnDef<T, any>[]
+    searchPlaceholder?: string
+    toolbarActions?: ReactNode
+    onRowClick?: (row: T) => void
+    pageSize?: number
+    emptyLabel?: string
+    className?: string
+}
+
+/**
+ * Dense ERP data table wrapping @tanstack/react-table with Ecme Table, search, sorting, and pagination.
+ */
+export function ErpDataTable<T>({
+    data,
+    columns,
+    searchPlaceholder = 'Search...',
+    toolbarActions,
+    onRowClick,
+    pageSize = 20,
+    emptyLabel = 'No records',
+    className,
+}: ErpDataTableProps<T>) {
+    const [sorting, setSorting] = useState<SortingState>([])
+    const [globalFilter, setGlobalFilter] = useState('')
+    const [pageIndex, setPageIndex] = useState(0)
+
+    const table = useReactTable({
+        data,
+        columns,
+        state: {
+            sorting,
+            globalFilter,
+            pagination: {
+                pageIndex,
+                pageSize,
+            },
+        },
+        onSortingChange: setSorting,
+        onGlobalFilterChange: (val: string) => {
+            setGlobalFilter(val)
+            setPageIndex(0)
+        },
+        getCoreRowModel: getCoreRowModel(),
+        getFilteredRowModel: getFilteredRowModel(),
+        getSortedRowModel: getSortedRowModel(),
+        getPaginationRowModel: getPaginationRowModel(),
+    })
+
+    const filteredTotal = table.getFilteredRowModel().rows.length
+    const rows = table.getRowModel().rows
+
+    return (
+        <div
+            className={classNames(
+                'rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800',
+                className,
+            )}
+        >
+            <div className="erp-table-toolbar flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 p-3 dark:border-gray-700">
+                <div className="w-full max-w-xs">
+                    <Input
+                        size="sm"
+                        value={globalFilter}
+                        placeholder={searchPlaceholder}
+                        prefix={
+                            <PiMagnifyingGlassDuotone
+                                aria-hidden="true"
+                                className="text-base text-gray-400"
+                            />
+                        }
+                        onChange={(e) => {
+                            setGlobalFilter(e.target.value)
+                            setPageIndex(0)
+                        }}
+                    />
+                </div>
+                {toolbarActions && (
+                    <div className="flex items-center gap-2">
+                        {toolbarActions}
+                    </div>
+                )}
+            </div>
+
+            <Table compact hoverable>
+                <THead>
+                    {table.getHeaderGroups().map((headerGroup) => (
+                        <Tr key={headerGroup.id}>
+                            {headerGroup.headers.map((header) => {
+                                const canSort = header.column.getCanSort()
+                                const sortDir = header.column.getIsSorted()
+                                return (
+                                    <Th key={header.id}>
+                                        {header.isPlaceholder ? null : canSort ? (
+                                            <button
+                                                type="button"
+                                                className="inline-flex cursor-pointer items-center gap-1 font-semibold uppercase tracking-wider"
+                                                onClick={header.column.getToggleSortingHandler()}
+                                            >
+                                                {flexRender(
+                                                    header.column.columnDef
+                                                        .header,
+                                                    header.getContext(),
+                                                )}
+                                                <Sorter sort={sortDir} />
+                                            </button>
+                                        ) : (
+                                            flexRender(
+                                                header.column.columnDef.header,
+                                                header.getContext(),
+                                            )
+                                        )}
+                                    </Th>
+                                )
+                            })}
+                        </Tr>
+                    ))}
+                </THead>
+                <TBody>
+                    {rows.length === 0 ? (
+                        <Tr>
+                            <Td
+                                colSpan={columns.length}
+                                className="py-8 text-center text-sm text-gray-400"
+                            >
+                                {emptyLabel}
+                            </Td>
+                        </Tr>
+                    ) : (
+                        rows.map((row) => (
+                            <Tr
+                                key={row.id}
+                                className={
+                                    onRowClick ? 'cursor-pointer' : undefined
+                                }
+                                onClick={
+                                    onRowClick
+                                        ? () => onRowClick(row.original)
+                                        : undefined
+                                }
+                            >
+                                {row.getVisibleCells().map((cell) => (
+                                    <Td key={cell.id}>
+                                        {flexRender(
+                                            cell.column.columnDef.cell,
+                                            cell.getContext(),
+                                        )}
+                                    </Td>
+                                ))}
+                            </Tr>
+                        ))
+                    )}
+                </TBody>
+            </Table>
+
+            {filteredTotal > pageSize && (
+                <div className="erp-table-pagination flex items-center justify-end border-t border-gray-200 px-4 py-2.5 dark:border-gray-700">
+                    <Pagination
+                        displayTotal
+                        total={filteredTotal}
+                        pageSize={pageSize}
+                        currentPage={pageIndex + 1}
+                        onChange={(nextPage) => setPageIndex(nextPage - 1)}
+                    />
+                </div>
+            )}
+        </div>
+    )
+}
+
+export default ErpDataTable

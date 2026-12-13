@@ -1,0 +1,65 @@
+'use client'
+
+import type { ReactNode } from 'react'
+import classNames from 'classnames'
+import { PiPrinterDuotone } from 'react-icons/pi'
+import IconActionButton from './IconActionButton'
+
+export interface PrintA4FrameProps {
+    docTitle: string
+    subtitle?: string
+    actions?: ReactNode
+    children: ReactNode
+    className?: string
+}
+
+/**
+ * A4 printable document wrapper for SO, Delivery Note (DN), and COA documents.
+ */
+export function PrintA4Frame({
+    docTitle,
+    subtitle,
+    actions,
+    children,
+    className,
+}: PrintA4FrameProps) {
+    const handlePrint = () => {
+        if (typeof window !== 'undefined' && typeof window.print === 'function') {
+            window.print()
+        }
+    }
+
+    return (
+        <div
+            className={classNames(
+                'print-a4-frame mx-auto w-full max-w-[210mm] rounded-xl border border-gray-200 bg-white p-6 text-gray-900',
+                className,
+            )}
+        >
+            <div className="mb-5 flex items-start justify-between gap-4 border-b border-gray-200 pb-4">
+                <div>
+                    <h3 className="font-mono text-lg font-bold tracking-tight text-gray-900">
+                        {docTitle}
+                    </h3>
+                    {subtitle && (
+                        <div className="mt-0.5 text-xs font-medium text-gray-500">
+                            {subtitle}
+                        </div>
+                    )}
+                </div>
+                <div className="no-print flex items-center gap-2">
+                    {actions}
+                    <IconActionButton
+                        icon={<PiPrinterDuotone />}
+                        label="Print A4"
+                        tone="primary"
+                        onClick={handlePrint}
+                    />
+                </div>
+            </div>
+            <div>{children}</div>
+        </div>
+    )
+}
+
+export default PrintA4Frame

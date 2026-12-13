@@ -9,18 +9,18 @@ export type ThemeVariables = Record<'light' | 'dark', Record<Variables, string>>
 
 const defaultTheme: ThemeVariables = {
     light: {
-        primary: '#2a85ff',
-        primaryDeep: '#0069f6',
-        primaryMild: '#4996ff',
-        primarySubtle: '#2a85ff1a',
+        primary: '#004369',
+        primaryDeep: '#003352',
+        primaryMild: '#005B8D',
+        primarySubtle: '#0043691a',
         neutral: '#ffffff',
     },
     dark: {
-        primary: '#2a85ff',
-        primaryDeep: '#0069f6',
-        primaryMild: '#4996ff',
-        primarySubtle: '#2a85ff1a',
-        neutral: '#ffffff',
+        primary: '#95CCFF',
+        primaryDeep: '#005B8D',
+        primaryMild: '#A1D1FF',
+        primarySubtle: '#95CCFF1A',
+        neutral: '#191B23',
     },
 }
 

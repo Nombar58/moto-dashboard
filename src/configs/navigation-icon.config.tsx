@@ -1,22 +1,30 @@
 import {
-    PiHouseLineDuotone,
-    PiArrowsInDuotone,
-    PiBookOpenUserDuotone,
-    PiBookBookmarkDuotone,
-    PiAcornDuotone,
-    PiBagSimpleDuotone,
+    PiGaugeDuotone,
+    PiChartBarDuotone,
+    PiCalendarCheckDuotone,
+    PiShoppingCartSimpleDuotone,
+    PiWarehouseDuotone,
+    PiFactoryDuotone,
+    PiFlaskDuotone,
+    PiGitForkDuotone,
+    PiUsersThreeDuotone,
+    PiUserCircleGearDuotone,
 } from 'react-icons/pi'
 import type { JSX } from 'react'
 
 export type NavigationIcons = Record<string, JSX.Element>
 
 const navigationIcon: NavigationIcons = {
-    home: <PiHouseLineDuotone />,
-    singleMenu: <PiAcornDuotone />,
-    collapseMenu: <PiArrowsInDuotone />,
-    groupSingleMenu: <PiBookOpenUserDuotone />,
-    groupCollapseMenu: <PiBookBookmarkDuotone />,
-    groupMenu: <PiBagSimpleDuotone />,
+    executiveDashboard: <PiGaugeDuotone />,
+    deptDashboard: <PiChartBarDuotone />,
+    productionPlan: <PiCalendarCheckDuotone />,
+    purchase: <PiShoppingCartSimpleDuotone />,
+    store: <PiWarehouseDuotone />,
+    production: <PiFactoryDuotone />,
+    qa: <PiFlaskDuotone />,
+    traceability: <PiGitForkDuotone />,
+    adminUsers: <PiUsersThreeDuotone />,
+    profile: <PiUserCircleGearDuotone />,
 }
 
 export default navigationIcon
