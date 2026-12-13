@@ -516,6 +516,24 @@ export async function parseAuditWorkbook(
 ): Promise<ParsedAuditWorkbook> {
   const wb = new ExcelJS.Workbook()
   await wb.xlsx.readFile(filePath)
+  return parseAuditWorkbookFromWorkbook(wb)
+}
+
+export async function parseAuditWorkbookBuffer(
+  data: Buffer | Uint8Array | ArrayBuffer
+): Promise<ParsedAuditWorkbook> {
+  const wb = new ExcelJS.Workbook()
+  const input =
+    data instanceof ArrayBuffer
+      ? data
+      : data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
+  await wb.xlsx.load(input as ArrayBuffer)
+  return parseAuditWorkbookFromWorkbook(wb)
+}
+
+function parseAuditWorkbookFromWorkbook(
+  wb: ExcelJS.Workbook
+): ParsedAuditWorkbook {
 
   const suppliers: ParsedSupplier[] = readSheetRows(wb, 'Suppliers').map(
     ({ sheetRow, values }) => ({

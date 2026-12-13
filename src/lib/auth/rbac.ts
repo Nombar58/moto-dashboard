@@ -337,6 +337,13 @@ export function canAccessPath(
         return hasPermission(role, 'import_export', 'write')
     }
 
+    if (matchesPrefix(path, '/api/import-export/audit-report')) {
+        return (
+            hasPermission(role, 'import_export', 'read') ||
+            hasPermission(role, 'traceability', 'read')
+        )
+    }
+
     if (matchesPrefix(path, '/api/import-export')) {
         return hasPermission(role, 'import_export', 'read')
     }
