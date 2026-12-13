@@ -218,6 +218,41 @@ describe('ERP Icon-First Component Kit', () => {
             fireEvent.click(screen.getByText('RM-261213-002'))
             expect(onRowClick).toHaveBeenCalledWith(data[1])
         })
+
+        it('clamps pageIndex back to page 1 when data shrinks below current page', () => {
+            type Row = { lotNo: string }
+            const columns: ColumnDef<Row>[] = [
+                { accessorKey: 'lotNo', header: 'Lot' },
+            ]
+            const initialData: Row[] = [
+                { lotNo: 'RM-001' },
+                { lotNo: 'RM-002' },
+                { lotNo: 'RM-003' },
+                { lotNo: 'RM-004' },
+            ]
+
+            const { rerender } = render(
+                <ErpDataTable data={initialData} columns={columns} pageSize={2} />,
+            )
+
+            expect(screen.getByText('RM-001')).toBeInTheDocument()
+            expect(screen.queryByText('RM-003')).not.toBeInTheDocument()
+
+            fireEvent.click(screen.getByText('2'))
+            expect(screen.getByText('RM-003')).toBeInTheDocument()
+            expect(screen.queryByText('RM-001')).not.toBeInTheDocument()
+
+            rerender(
+                <ErpDataTable
+                    data={[{ lotNo: 'RM-001' }]}
+                    columns={columns}
+                    pageSize={2}
+                />,
+            )
+
+            expect(screen.getByText('RM-001')).toBeInTheDocument()
+            expect(screen.queryByText('No records')).not.toBeInTheDocument()
+        })
     })
 
     describe('CrudSlideDrawer', () => {

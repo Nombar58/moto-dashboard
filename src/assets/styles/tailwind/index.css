@@ -122,8 +122,7 @@
 	}
 
 	code,
-	pre,
-	.font-mono {
+	pre {
 		font-family: var(--font-mono);
 		font-variant-numeric: tabular-nums;
 	}
@@ -141,6 +140,13 @@
 			transition-duration: 0.01ms !important;
 			scroll-behavior: auto !important;
 		}
+	}
+}
+
+@layer utilities {
+	.font-mono {
+		font-family: var(--font-mono);
+		font-variant-numeric: tabular-nums;
 	}
 }
 

@@ -13,7 +13,10 @@ const config: Config = {
 	theme: {
 		fontFamily: {
 			sans: [
-				'Inter',
+				'var(--font-noto-sans-thai)',
+				'var(--font-mulish)',
+				'"Noto Sans Thai"',
+				'"Mulish"',
 				'ui-sans-serif',
 				'system-ui',
 				'-apple-system',
@@ -22,12 +25,14 @@ const config: Config = {
 				'Roboto',
 				'"Helvetica Neue"',
 				'Arial',
-				'"Noto Sans"',
 				'sans-serif',
-				'"Apple Color Emoji"',
-				'"Segoe UI Emoji"',
-				'"Segoe UI Symbol"',
-				'"Noto Color Emoji"',
+			],
+			display: [
+				'var(--font-mulish)',
+				'var(--font-noto-sans-thai)',
+				'"Mulish"',
+				'"Noto Sans Thai"',
+				'sans-serif',
 			],
 			serif: [
 				'ui-serif',
@@ -38,6 +43,8 @@ const config: Config = {
 				'serif',
 			],
 			mono: [
+				'var(--font-source-code-pro)',
+				'"Source Code Pro"',
 				'ui-monospace',
 				'SFMono-Regular',
 				'Menlo',

@@ -1,13 +1,12 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useState, useEffect, type ReactNode } from 'react'
 import classNames from 'classnames'
 import {
     useReactTable,
     getCoreRowModel,
     getFilteredRowModel,
     getSortedRowModel,
-    getPaginationRowModel,
     flexRender,
     type ColumnDef,
     type SortingState,
@@ -54,10 +53,6 @@ export function ErpDataTable<T>({
         state: {
             sorting,
             globalFilter,
-            pagination: {
-                pageIndex,
-                pageSize,
-            },
         },
         onSortingChange: setSorting,
         onGlobalFilterChange: (val: string) => {
@@ -67,11 +62,25 @@ export function ErpDataTable<T>({
         getCoreRowModel: getCoreRowModel(),
         getFilteredRowModel: getFilteredRowModel(),
         getSortedRowModel: getSortedRowModel(),
-        getPaginationRowModel: getPaginationRowModel(),
     })
 
-    const filteredTotal = table.getFilteredRowModel().rows.length
-    const rows = table.getRowModel().rows
+    const prePaginationRows = table.getPrePaginationRowModel().rows
+    const filteredTotal = prePaginationRows.length
+    const safePageIndex = Math.min(
+        pageIndex,
+        Math.max(0, Math.ceil(filteredTotal / pageSize) - 1),
+    )
+
+    useEffect(() => {
+        if (safePageIndex !== pageIndex) {
+            setPageIndex(safePageIndex)
+        }
+    }, [safePageIndex, pageIndex])
+
+    const rows = prePaginationRows.slice(
+        safePageIndex * pageSize,
+        (safePageIndex + 1) * pageSize,
+    )
 
     return (
         <div
@@ -182,7 +191,7 @@ export function ErpDataTable<T>({
                         displayTotal
                         total={filteredTotal}
                         pageSize={pageSize}
-                        currentPage={pageIndex + 1}
+                        currentPage={safePageIndex + 1}
                         onChange={(nextPage) => setPageIndex(nextPage - 1)}
                     />
                 </div>
