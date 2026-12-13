@@ -634,6 +634,74 @@ describe('simulateTankChronology & assertTankCapacityTx', () => {
             statusCode: 409,
         })
     })
+
+    it('assertTankCapacityTx uses causal stageOrder (1..4) so same-second TankPutAway -> ConsolidationSource -> Consolidation -> Packaging on an empty tank succeeds without false negative or overflow', async () => {
+        const sameSec = new Date('2026-01-05T10:00:00Z')
+        const sameSecondTx = {
+            $queryRaw: vi.fn(async () => [
+                {
+                    code: 'TANK-01',
+                    capacity_kg: new Prisma.Decimal(6000),
+                    active: true,
+                },
+            ]),
+            tankPutAway: {
+                findMany: vi.fn(async () => [
+                    { lotNo: 'FG-1', at: sameSec, kg: 5000 },
+                ]),
+            },
+            consolidationSource: {
+                findMany: vi.fn(async () => [
+                    {
+                        clLotNo: 'CL-1',
+                        lotNo: 'FG-1',
+                        kg: 5000,
+                        consolidation: { consolidatedAt: sameSec },
+                    },
+                ]),
+            },
+            consolidation: {
+                findMany: vi.fn(async () => [
+                    {
+                        clLotNo: 'CL-1',
+                        consolidatedAt: sameSec,
+                        outputKg: 5000,
+                    },
+                ]),
+            },
+            packaging: {
+                findMany: vi.fn(async () => [
+                    {
+                        packageNo: 'PK-CL-1-001',
+                        packagedAt: sameSec,
+                        netKg: 5000,
+                    },
+                ]),
+            },
+        } as unknown as DbTx
+
+        await expect(
+            assertTankCapacityTx(sameSecondTx, 'TANK-01'),
+        ).resolves.toEqual({
+            valid: true,
+            minKg: 0,
+            maxKg: 5000,
+        })
+
+        // Also test pure simulateTankChronology with explicit stageOrder on an empty tank
+        const pureRes = simulateTankChronology(6000, [
+            { at: sameSec, deltaKg: -3000, ref: 'Packaging:PK-1', stageOrder: 4 },
+            { at: sameSec, deltaKg: 3000, ref: 'Consolidation:CL-1', stageOrder: 3 },
+            {
+                at: sameSec,
+                deltaKg: -3000,
+                ref: 'ConsolidationSource:CL-1:FG-1',
+                stageOrder: 2,
+            },
+            { at: sameSec, deltaKg: 3000, ref: 'TankPutAway:FG-1', stageOrder: 1 },
+        ])
+        expect(pureRes).toEqual({ valid: true, minKg: 0, maxKg: 3000 })
+    })
 })
 
 describe('assertTimestampChain', () => {

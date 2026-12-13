@@ -445,6 +445,7 @@ export interface TankChronologyEvent {
     at: Date
     deltaKg: number
     ref: string
+    stageOrder?: number
 }
 
 export interface TankChronologyResult {
@@ -473,20 +474,30 @@ function simulateTankChronologyDetailed(
         )
     }
 
-    // Sort chronologically (`at ASC`). At identical timestamps, process outflows
-    // (`deltaKg < 0`) BEFORE inflows (`deltaKg >= 0`) so same-tank transfers
-    // (e.g. ConsolidationSource removing FG-BT from TANK-01 at the exact moment
-    // Consolidation puts CL into TANK-01) do not falsely overflow the tank.
+    // Sort chronologically (`at ASC`). At identical timestamps:
+    // 1. If both events carry a causal `stageOrder` (e.g. TankPutAway=1 ->
+    //    ConsolidationSource=2 -> Consolidation=3 -> Packaging=4 in assertTankCapacityTx),
+    //    sort by `stageOrder ASC` so same-second flows neither falsely underflow
+    //    (1->2, 3->4) nor falsely overflow on same-tank consolidation (2->3).
+    // 2. Otherwise fall back to outflows (`deltaKg < 0`) BEFORE inflows (`deltaKg >= 0`).
     const sorted = events
         .map((ev) => ({
             at: toValidDate(ev.at, `tank event (${ev.ref})`),
             deltaKg: round3(ev.deltaKg),
             ref: ev.ref,
+            stageOrder: ev.stageOrder,
         }))
         .sort((a, b) => {
             const timeDiff = a.at.getTime() - b.at.getTime()
             if (timeDiff !== 0) {
                 return timeDiff
+            }
+            if (
+                a.stageOrder !== undefined &&
+                b.stageOrder !== undefined &&
+                a.stageOrder !== b.stageOrder
+            ) {
+                return a.stageOrder - b.stageOrder
             }
             const aOut = a.deltaKg < 0 ? 0 : 1
             const bOut = b.deltaKg < 0 ? 0 : 1
@@ -537,7 +548,8 @@ function simulateTankChronologyDetailed(
 /**
  * Replays tank inflows and outflows in chronological order to guarantee the
  * tank never drops below `0 kg` or exceeds `capacityKg` at any historical point.
- * At equal timestamps, outflows (`deltaKg < 0`) run before inflows (`deltaKg >= 0`).
+ * At equal timestamps, uses `stageOrder ASC` when provided on both events,
+ * otherwise processes outflows (`deltaKg < 0`) before inflows (`deltaKg >= 0`).
  */
 export function simulateTankChronology(
     capacityKg: number,
@@ -606,21 +618,25 @@ export async function assertTankCapacityTx(
             at: row.at,
             deltaKg: Number(row.kg),
             ref: `TankPutAway:${row.lotNo}`,
+            stageOrder: 1,
         })),
         ...consolidationSources.map((row) => ({
             at: row.consolidation.consolidatedAt,
             deltaKg: -Number(row.kg),
             ref: `ConsolidationSource:${row.clLotNo}:${row.lotNo}`,
+            stageOrder: 2,
         })),
         ...consolidations.map((row) => ({
             at: row.consolidatedAt,
             deltaKg: Number(row.outputKg),
             ref: `Consolidation:${row.clLotNo}`,
+            stageOrder: 3,
         })),
         ...packaging.map((row) => ({
             at: row.packagedAt,
             deltaKg: -Number(row.netKg),
             ref: `Packaging:${row.packageNo}`,
+            stageOrder: 4,
         })),
     ]
 
