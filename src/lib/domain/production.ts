@@ -129,6 +129,8 @@ export const CONSOLIDATION_INCLUDE = {
             packageNo: true,
             packagedAt: true,
             netKg: true,
+            tareKg: true,
+            containerNo: true,
             packagingTypeCode: true,
         },
     },

@@ -340,3 +340,44 @@ export const UpdateDeliverySchema = z
         reason: z.string().trim().min(1, 'Audit reason is required').max(500),
     })
     .strict()
+
+// ============================================================================
+// Tanks (Master CRUD)
+// ============================================================================
+
+export const CreateTankSchema = z
+    .object({
+        code: z
+            .string()
+            .trim()
+            .min(1, 'Tank code is required')
+            .max(32)
+            .regex(
+                /^[A-Za-z0-9_-]+$/,
+                'Tank code must use letters, numbers, - or _ only',
+            )
+            .transform((val) => val.toUpperCase()),
+        name: z.string().trim().min(1, 'Tank name is required').max(191),
+        capacityKg: z.coerce
+            .number()
+            .positive('Tank capacity must be greater than 0'),
+        active: z.boolean().optional().default(true),
+    })
+    .strict()
+
+export const UpdateTankSchema = z
+    .object({
+        name: z
+            .string()
+            .trim()
+            .min(1, 'Tank name is required')
+            .max(191)
+            .optional(),
+        capacityKg: z.coerce
+            .number()
+            .positive('Tank capacity must be greater than 0')
+            .optional(),
+        active: z.boolean().optional(),
+        reason: z.string().trim().min(1, 'Audit reason is required').max(500),
+    })
+    .strict()

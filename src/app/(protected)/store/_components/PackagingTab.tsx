@@ -34,6 +34,21 @@ import {
     type SelectOption,
 } from './store-utils'
 import type { AuditDialogRequest } from './TankPutAwayTab'
+import {
+    extractDrumIbcContainerCount,
+    summarizeDrumIbcTare,
+} from '@/lib/packaging-summary'
+
+const DEFAULT_TARE_PER_UNIT_KG: Record<'DRUM' | 'IBC', number> = {
+    DRUM: 15,
+    IBC: 60,
+}
+
+function isContainerPackagingType(
+    code: 'DRUM' | 'IBC' | 'TANK_CAR',
+): code is 'DRUM' | 'IBC' {
+    return code === 'DRUM' || code === 'IBC'
+}
 
 export interface PackagingTabProps {
     canWrite: boolean
@@ -74,6 +89,8 @@ export function PackagingTab({
     const [packagedAtInput, setPackagedAtInput] = useState('')
     const [grossKgInput, setGrossKgInput] = useState('')
     const [tareKgInput, setTareKgInput] = useState('0')
+    const [containerCountInput, setContainerCountInput] = useState('1')
+    const [tarePerUnitInput, setTarePerUnitInput] = useState('15')
     const [formError, setFormError] = useState<string | null>(null)
     const [submitting, setSubmitting] = useState(false)
 
@@ -149,14 +166,63 @@ export function PackagingTab({
         return round3(gross - tare)
     }, [grossKgInput, tareKgInput])
 
+    const syncTotalTareKg = (countStr: string, perUnitStr: string) => {
+        const count = Number.parseInt(countStr, 10)
+        const perUnit = Number(perUnitStr)
+        if (
+            Number.isInteger(count) &&
+            count > 0 &&
+            Number.isFinite(perUnit) &&
+            perUnit >= 0
+        ) {
+            setTareKgInput(String(round3(count * perUnit)))
+        }
+    }
+
+    const handlePackagingTypeChange = (
+        nextType: 'DRUM' | 'IBC' | 'TANK_CAR',
+    ) => {
+        setPackagingTypeInput(nextType)
+        if (isContainerPackagingType(nextType)) {
+            const defaultPerUnit = String(DEFAULT_TARE_PER_UNIT_KG[nextType])
+            const safeCount =
+                Number.parseInt(containerCountInput, 10) > 0
+                    ? containerCountInput
+                    : '1'
+            setContainerCountInput(safeCount)
+            setTarePerUnitInput(defaultPerUnit)
+            syncTotalTareKg(safeCount, defaultPerUnit)
+        } else {
+            setContainerCountInput('1')
+            setTarePerUnitInput('0')
+            setTareKgInput('0')
+        }
+    }
+
+    const resolveContainerNo = (): string | null => {
+        const trimmed = containerNoInput.trim()
+        if (trimmed) {
+            return trimmed
+        }
+        if (isContainerPackagingType(packagingTypeInput)) {
+            const count = Number.parseInt(containerCountInput, 10)
+            if (Number.isInteger(count) && count > 0) {
+                return `${count} ${packagingTypeInput}`
+            }
+        }
+        return null
+    }
+
     const openCreateDrawer = () => {
         setEditingRow(null)
         setClLotNoInput('')
         setPackagingTypeInput('DRUM')
         setContainerNoInput('')
+        setContainerCountInput('1')
+        setTarePerUnitInput(String(DEFAULT_TARE_PER_UNIT_KG.DRUM))
         setPackagedAtInput(toDateTimeLocalValue())
         setGrossKgInput('200')
-        setTareKgInput('15')
+        setTareKgInput(String(DEFAULT_TARE_PER_UNIT_KG.DRUM))
         setFormError(null)
         setDrawerOpen(true)
     }
@@ -166,6 +232,17 @@ export function PackagingTab({
         setClLotNoInput(row.clLotNo)
         setPackagingTypeInput(row.packagingTypeCode)
         setContainerNoInput(row.containerNo ?? '')
+        const parsedCount = isContainerPackagingType(row.packagingTypeCode)
+            ? extractDrumIbcContainerCount(row.containerNo)
+            : 1
+        setContainerCountInput(String(parsedCount))
+        setTarePerUnitInput(
+            String(
+                parsedCount > 0
+                    ? round3(Number(row.tareKg) / parsedCount)
+                    : Number(row.tareKg),
+            ),
+        )
         setPackagedAtInput(toDateTimeLocalValue(row.packagedAt))
         setGrossKgInput(String(row.grossKg))
         setTareKgInput(String(row.tareKg))
@@ -184,7 +261,7 @@ export function PackagingTab({
                     packagedAt: toIsoStringFromLocal(packagedAtInput),
                     ...(clLotNoInput ? { clLotNo: clLotNoInput } : {}),
                     packagingTypeCode: packagingTypeInput,
-                    containerNo: containerNoInput.trim() || null,
+                    containerNo: resolveContainerNo(),
                     grossKg: Number(grossKgInput),
                     tareKg: Number(tareKgInput || 0),
                 }),
@@ -232,7 +309,7 @@ export function PackagingTab({
                             packageNo: editingRow.packageNo,
                             packagedAt: toIsoStringFromLocal(packagedAtInput),
                             packagingTypeCode: packagingTypeInput,
-                            containerNo: containerNoInput.trim() || null,
+                            containerNo: resolveContainerNo(),
                             grossKg: Number(grossKgInput),
                             tareKg: Number(tareKgInput || 0),
                             reason,
@@ -469,46 +546,61 @@ export function PackagingTab({
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                        {activeConsolidations.slice(0, 6).map((cl) => (
-                            <div
-                                key={cl.clLotNo}
-                                className={`rounded-lg border p-3 ${
-                                    cl.isHeadOfFifo
-                                        ? 'border-primary/40 bg-primary-subtle/40'
-                                        : 'border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800/60'
-                                }`}
-                            >
-                                <div className="flex items-center justify-between gap-2">
-                                    <span className="font-mono text-xs font-bold text-gray-900 dark:text-gray-100">
-                                        {cl.clLotNo}
-                                    </span>
-                                    {cl.isHeadOfFifo ? (
-                                        <StatusPill
-                                            status="FIFO"
-                                            code="FIFO HEAD"
-                                        />
-                                    ) : (
-                                        <StatusPill
-                                            status="PENDING"
-                                            code="QUEUED"
-                                        />
+                        {activeConsolidations.slice(0, 6).map((cl) => {
+                            const tareSummary = summarizeDrumIbcTare(
+                                cl.packaging,
+                            )
+                            return (
+                                <div
+                                    key={cl.clLotNo}
+                                    className={`rounded-lg border p-3 ${
+                                        cl.isHeadOfFifo
+                                            ? 'border-primary/40 bg-primary-subtle/40'
+                                            : 'border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800/60'
+                                    }`}
+                                >
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="font-mono text-xs font-bold text-gray-900 dark:text-gray-100">
+                                            {cl.clLotNo}
+                                        </span>
+                                        {cl.isHeadOfFifo ? (
+                                            <StatusPill
+                                                status="FIFO"
+                                                code="FIFO HEAD"
+                                            />
+                                        ) : (
+                                            <StatusPill
+                                                status="PENDING"
+                                                code="QUEUED"
+                                            />
+                                        )}
+                                    </div>
+                                    <div className="mt-1.5 flex items-baseline justify-between font-mono text-xs tabular-nums">
+                                        <span className="font-bold text-primary">
+                                            {formatKg(cl.remainingKg)} kg
+                                        </span>
+                                        <span className="text-gray-500">
+                                            / {formatKg(cl.outputKg)} kg ·{' '}
+                                            {cl.destTankCode}
+                                        </span>
+                                    </div>
+                                    <div className="mt-1 font-mono text-[11px] tabular-nums text-gray-500">
+                                        Consolidated:{' '}
+                                        {formatDateTimeDisplay(
+                                            cl.consolidatedAt,
+                                        )}
+                                    </div>
+                                    {tareSummary.packageCount > 0 && (
+                                        <div className="mt-1 font-mono text-[11px] font-semibold tabular-nums text-gray-700 dark:text-gray-300">
+                                            น้ำหนักถังรวม:{' '}
+                                            {formatKg(tareSummary.totalTareKg)}{' '}
+                                            kg ({tareSummary.totalContainers}{' '}
+                                            ถัง)
+                                        </div>
                                     )}
                                 </div>
-                                <div className="mt-1.5 flex items-baseline justify-between font-mono text-xs tabular-nums">
-                                    <span className="font-bold text-primary">
-                                        {formatKg(cl.remainingKg)} kg
-                                    </span>
-                                    <span className="text-gray-500">
-                                        / {formatKg(cl.outputKg)} kg ·{' '}
-                                        {cl.destTankCode}
-                                    </span>
-                                </div>
-                                <div className="mt-1 font-mono text-[11px] tabular-nums text-gray-500">
-                                    Consolidated:{' '}
-                                    {formatDateTimeDisplay(cl.consolidatedAt)}
-                                </div>
-                            </div>
-                        ))}
+                            )
+                        })}
                     </div>
                 )}
             </div>
@@ -584,7 +676,7 @@ export function PackagingTab({
                                     ) ?? null
                                 }
                                 onChange={(opt) =>
-                                    setPackagingTypeInput(
+                                    handlePackagingTypeChange(
                                         (opt?.value as
                                             | 'DRUM'
                                             | 'IBC'
@@ -603,6 +695,51 @@ export function PackagingTab({
                             />
                         </FormItem>
                     </div>
+
+                    {isContainerPackagingType(packagingTypeInput) && (
+                        <div className="space-y-2 rounded-lg border border-primary/20 bg-primary-subtle/15 p-3">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <FormItem label="จำนวนถัง (Drum / IBC)">
+                                    <Input
+                                        type="number"
+                                        min={1}
+                                        step={1}
+                                        value={containerCountInput}
+                                        onChange={(e) => {
+                                            const val = e.target.value
+                                            setContainerCountInput(val)
+                                            syncTotalTareKg(
+                                                val,
+                                                tarePerUnitInput,
+                                            )
+                                        }}
+                                    />
+                                </FormItem>
+                                <FormItem label="น้ำหนักถังเปล่า/ใบ (kg)">
+                                    <Input
+                                        type="number"
+                                        min={0}
+                                        step="0.001"
+                                        value={tarePerUnitInput}
+                                        onChange={(e) => {
+                                            const val = e.target.value
+                                            setTarePerUnitInput(val)
+                                            syncTotalTareKg(
+                                                containerCountInput,
+                                                val,
+                                            )
+                                        }}
+                                    />
+                                </FormItem>
+                            </div>
+                            <div className="flex items-center justify-between font-mono text-xs tabular-nums text-gray-700 dark:text-gray-300">
+                                <span>น้ำหนักถังรวม ({packagingTypeInput})</span>
+                                <span className="font-bold text-primary">
+                                    {formatKg(tareKgInput)} kg
+                                </span>
+                            </div>
+                        </div>
+                    )}
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <FormItem label="Packaged At">

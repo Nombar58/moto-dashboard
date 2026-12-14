@@ -76,6 +76,15 @@ export async function GET(req: Request) {
                                 kg: true,
                             },
                         },
+                        packaging: {
+                            select: {
+                                packageNo: true,
+                                packagingTypeCode: true,
+                                containerNo: true,
+                                tareKg: true,
+                                netKg: true,
+                            },
+                        },
                     },
                 }),
                 prisma.packagingType.findMany({

@@ -254,15 +254,18 @@ export function DeliveryNotePrintModal({
                         </tfoot>
                     </table>
 
-                    <div className="grid grid-cols-3 gap-6 pt-10 text-center">
-                        <div className="border-t border-gray-400 pt-2">
-                            Prepared By (Store)
+                    <div className="grid grid-cols-2 gap-16 px-8 pt-24 text-center">
+                        <div>
+                            <div className="h-12" />
+                            <div className="border-t border-gray-400 pt-2">
+                                Prepared By (Store)
+                            </div>
                         </div>
-                        <div className="border-t border-gray-400 pt-2">
-                            Driver / Carrier
-                        </div>
-                        <div className="border-t border-gray-400 pt-2">
-                            Customer Received By
+                        <div>
+                            <div className="h-12" />
+                            <div className="border-t border-gray-400 pt-2">
+                                Customer Received By
+                            </div>
                         </div>
                     </div>
                 </div>

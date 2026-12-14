@@ -6,7 +6,9 @@ import {
     PiArrowUUpLeftDuotone,
     PiArrowsClockwiseDuotone,
     PiArrowsLeftRightDuotone,
+    PiClockCounterClockwiseDuotone,
     PiCylinderDuotone,
+    PiFunnelSimpleDuotone,
     PiPackageDuotone,
     PiPlusCircleDuotone,
     PiQueueDuotone,
@@ -304,6 +306,10 @@ export default function StorePage() {
     const [receivings, setReceivings] = useState<ReceivingRow[]>([])
     const [cabinets, setCabinets] = useState<ColdCabinetSummary[]>([])
     const [coldLots, setColdLots] = useState<ColdLotRow[]>([])
+    const [selectedCabinetCode, setSelectedCabinetCode] = useState<
+        string | null
+    >(null)
+    const [showColdHistory, setShowColdHistory] = useState(false)
     const [rawMaterials, setRawMaterials] = useState<RawMaterialOption[]>([])
     const [suppliers, setSuppliers] = useState<SupplierOption[]>([])
     const [requisitions, setRequisitions] = useState<RequisitionRow[]>([])
@@ -522,6 +528,21 @@ export default function StorePage() {
             ),
         [cabinets],
     )
+
+    const filteredColdLots = useMemo(() => {
+        return coldLots.filter((lot) => {
+            if (!showColdHistory && Number(lot.remainingKg) <= 0) {
+                return false
+            }
+            if (
+                selectedCabinetCode &&
+                !lot.cabinetCodes.includes(selectedCabinetCode)
+            ) {
+                return false
+            }
+            return true
+        })
+    }, [coldLots, selectedCabinetCode, showColdHistory])
 
     const rawMaterialOptions = useMemo<SelectOption[]>(
         () =>
@@ -1675,10 +1696,26 @@ export default function StorePage() {
                                                 100,
                                         ),
                                     )
+                                    const isSelected =
+                                        selectedCabinetCode === cab.code
                                     return (
-                                        <div
+                                        <button
                                             key={cab.code}
-                                            className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+                                            type="button"
+                                            aria-pressed={isSelected}
+                                            onClick={() =>
+                                                setSelectedCabinetCode(
+                                                    (prev) =>
+                                                        prev === cab.code
+                                                            ? null
+                                                            : cab.code,
+                                                )
+                                            }
+                                            className={`w-full cursor-pointer rounded-xl border p-4 text-left transition-all ${
+                                                isSelected
+                                                    ? 'border-primary bg-primary-subtle/20 ring-2 ring-primary/25 dark:bg-primary-subtle/10'
+                                                    : 'border-gray-200 bg-white hover:border-primary/50 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-primary/50'
+                                            }`}
                                         >
                                             <div className="flex items-start justify-between gap-2">
                                                 <div className="flex items-center gap-2.5">
@@ -1698,14 +1735,25 @@ export default function StorePage() {
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <StatusPill
-                                                    status={
-                                                        cab.status === 'ACTIVE'
-                                                            ? 'ACTIVE'
-                                                            : 'INACTIVE'
-                                                    }
-                                                    code={cab.status}
-                                                />
+                                                <div className="flex items-center gap-1.5">
+                                                    {isSelected && (
+                                                        <span className="inline-flex items-center gap-1 rounded-md bg-primary-subtle px-2 py-0.5 font-mono text-[11px] font-bold text-primary">
+                                                            <PiFunnelSimpleDuotone
+                                                                aria-hidden="true"
+                                                            />
+                                                            Filtered
+                                                        </span>
+                                                    )}
+                                                    <StatusPill
+                                                        status={
+                                                            cab.status ===
+                                                            'ACTIVE'
+                                                                ? 'ACTIVE'
+                                                                : 'INACTIVE'
+                                                        }
+                                                        code={cab.status}
+                                                    />
+                                                </div>
                                             </div>
 
                                             <div className="mt-3 flex items-baseline justify-between font-mono text-xs tabular-nums">
@@ -1743,33 +1791,74 @@ export default function StorePage() {
                                                     />
                                                 </div>
                                             )}
-                                        </div>
+                                        </button>
                                     )
                                 })}
                             </div>
 
                             <ErpDataTable
-                                data={coldLots}
+                                data={filteredColdLots}
                                 columns={coldLotColumns}
                                 searchPlaceholder="Search FIFO lot queue or cabinet..."
                                 emptyLabel={
                                     loading
                                         ? 'Loading cold storage lots...'
-                                        : 'No RM lots in cold queue'
+                                        : selectedCabinetCode
+                                          ? `No RM lots in ${selectedCabinetCode}${showColdHistory ? '' : ' (toggle History for past lots)'}`
+                                          : showColdHistory
+                                            ? 'No cold storage lots found'
+                                            : 'No active RM lots currently in cold storage'
                                 }
                                 toolbarActions={
-                                    canWrite ? (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        {selectedCabinetCode && (
+                                            <Button
+                                                size="sm"
+                                                variant="plain"
+                                                icon={
+                                                    <PiXDuotone aria-hidden="true" />
+                                                }
+                                                onClick={() =>
+                                                    setSelectedCabinetCode(null)
+                                                }
+                                            >
+                                                Filter: {selectedCabinetCode}
+                                            </Button>
+                                        )}
                                         <Button
                                             size="sm"
-                                            variant="solid"
-                                            icon={
-                                                <PiSnowflakeDuotone aria-hidden="true" />
+                                            variant={
+                                                showColdHistory
+                                                    ? 'solid'
+                                                    : 'plain'
                                             }
-                                            onClick={() => openPutAwayDrawer()}
+                                            aria-pressed={showColdHistory}
+                                            icon={
+                                                <PiClockCounterClockwiseDuotone aria-hidden="true" />
+                                            }
+                                            onClick={() =>
+                                                setShowColdHistory(
+                                                    (prev) => !prev,
+                                                )
+                                            }
                                         >
-                                            + Put-Away
+                                            History
                                         </Button>
-                                    ) : undefined
+                                        {canWrite && (
+                                            <Button
+                                                size="sm"
+                                                variant="solid"
+                                                icon={
+                                                    <PiSnowflakeDuotone aria-hidden="true" />
+                                                }
+                                                onClick={() =>
+                                                    openPutAwayDrawer()
+                                                }
+                                            >
+                                                + Put-Away
+                                            </Button>
+                                        )}
+                                    </div>
                                 }
                             />
                         </div>

@@ -3,10 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import {
+    PiClockCounterClockwiseDuotone,
     PiCylinderDuotone,
+    PiFunnelSimpleDuotone,
+    PiGearSixDuotone,
     PiPencilSimpleDuotone,
     PiPlusCircleDuotone,
     PiTrashDuotone,
+    PiXDuotone,
 } from 'react-icons/pi'
 import Alert from '@/components/ui/Alert'
 import Button from '@/components/ui/Button'
@@ -75,6 +79,22 @@ export function TankPutAwayTab({
     const [formError, setFormError] = useState<string | null>(null)
     const [submitting, setSubmitting] = useState(false)
 
+    // Filter & History state
+    const [selectedTankCode, setSelectedTankCode] = useState<string | null>(
+        null,
+    )
+    const [showHistory, setShowHistory] = useState(false)
+
+    // Manage Tanks Drawer state
+    const [tankDrawerOpen, setTankDrawerOpen] = useState(false)
+    const [editingTank, setEditingTank] = useState<TankSummary | null>(null)
+    const [tankCodeForm, setTankCodeForm] = useState('')
+    const [tankNameForm, setTankNameForm] = useState('')
+    const [tankCapacityForm, setTankCapacityForm] = useState('')
+    const [tankActiveForm, setTankActiveForm] = useState(true)
+    const [tankFormError, setTankFormError] = useState<string | null>(null)
+    const [tankSubmitting, setTankSubmitting] = useState(false)
+
     const loadData = useCallback(async () => {
         setLoading(true)
         try {
@@ -111,15 +131,27 @@ export function TankPutAwayTab({
         void loadData()
     }, [loadData, refreshVersion])
 
+    const activeTanks = useMemo(() => tanks.filter((t) => t.active), [tanks])
+
+    const filteredPutAways = useMemo(() => {
+        return tankPutAways.filter((row) => {
+            if (!showHistory && row.consolidationSource !== null) {
+                return false
+            }
+            if (selectedTankCode && row.tankCode !== selectedTankCode) {
+                return false
+            }
+            return true
+        })
+    }, [tankPutAways, selectedTankCode, showHistory])
+
     const activeTankOptions = useMemo<SelectOption[]>(
         () =>
-            tanks
-                .filter((t) => t.active)
-                .map((t) => ({
-                    value: t.code,
-                    label: `${t.code} — ${t.name} (${formatKg(t.availableKg)} / ${formatKg(t.capacityKg)} kg free)`,
-                })),
-        [tanks],
+            activeTanks.map((t) => ({
+                value: t.code,
+                label: `${t.code} — ${t.name} (${formatKg(t.availableKg)} / ${formatKg(t.capacityKg)} kg free)`,
+            })),
+        [activeTanks],
     )
 
     const fgLotOptions = useMemo<SelectOption[]>(
@@ -150,6 +182,178 @@ export function TankPutAwayTab({
         setKgInput(String(row.kg))
         setFormError(null)
         setDrawerOpen(true)
+    }
+
+    const resetTankForm = () => {
+        setEditingTank(null)
+        setTankCodeForm('')
+        setTankNameForm('')
+        setTankCapacityForm('')
+        setTankActiveForm(true)
+        setTankFormError(null)
+    }
+
+    const openManageTanksDrawer = () => {
+        resetTankForm()
+        setTankDrawerOpen(true)
+    }
+
+    const startEditTank = (tank: TankSummary) => {
+        setEditingTank(tank)
+        setTankCodeForm(tank.code)
+        setTankNameForm(tank.name)
+        setTankCapacityForm(String(tank.capacityKg))
+        setTankActiveForm(tank.active)
+        setTankFormError(null)
+    }
+
+    const handleTankDrawerSubmit = () => {
+        const normalizedCode = tankCodeForm.trim().toUpperCase()
+        if (!editingTank && !normalizedCode) {
+            setTankFormError('Tank code is required (e.g. TANK-05)')
+            return
+        }
+        if (!tankNameForm.trim()) {
+            setTankFormError('Tank name is required')
+            return
+        }
+        const capVal = Number(tankCapacityForm)
+        if (!Number.isFinite(capVal) || capVal <= 0) {
+            setTankFormError('Tank capacity (kg) must be greater than 0')
+            return
+        }
+
+        if (!editingTank) {
+            void (async () => {
+                setTankSubmitting(true)
+                setTankFormError(null)
+                try {
+                    const res = await fetch('/api/store/tanks', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            code: normalizedCode,
+                            name: tankNameForm.trim(),
+                            capacityKg: capVal,
+                            active: tankActiveForm,
+                        }),
+                    })
+                    const json = await res.json()
+                    if (!res.ok || !json.ok) {
+                        setTankFormError(
+                            extractApiErrorMessage(
+                                json,
+                                'Failed to create tank',
+                            ),
+                        )
+                        return
+                    }
+                    resetTankForm()
+                    onActionMessage(`Added tank ${normalizedCode}`)
+                    await loadData()
+                    onDataChanged()
+                } catch {
+                    setTankFormError('Network error while creating tank')
+                } finally {
+                    setTankSubmitting(false)
+                }
+            })()
+            return
+        }
+
+        const targetTank = editingTank
+        onOpenAuditDialog({
+            title: `Update Tank ${targetTank.code}`,
+            confirmLabel: 'Save Tank',
+            onConfirm: async (reason: string) => {
+                onSetAuditSubmitting(true)
+                try {
+                    const res = await fetch(
+                        `/api/store/tanks/${encodeURIComponent(targetTank.code)}`,
+                        {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                name: tankNameForm.trim(),
+                                capacityKg: capVal,
+                                active: tankActiveForm,
+                                reason,
+                            }),
+                        },
+                    )
+                    const json = await res.json()
+                    if (!res.ok || !json.ok) {
+                        setTankFormError(
+                            extractApiErrorMessage(
+                                json,
+                                'Failed to update tank',
+                            ),
+                        )
+                        onCloseAuditDialog()
+                        return
+                    }
+                    if (!tankActiveForm && selectedTankCode === targetTank.code) {
+                        setSelectedTankCode(null)
+                    }
+                    onCloseAuditDialog()
+                    resetTankForm()
+                    onActionMessage(`Updated tank ${targetTank.code}`)
+                    await loadData()
+                    onDataChanged()
+                } catch {
+                    setTankFormError('Network error while updating tank')
+                    onCloseAuditDialog()
+                } finally {
+                    onSetAuditSubmitting(false)
+                }
+            },
+        })
+    }
+
+    const requestDeleteTank = (tank: TankSummary) => {
+        onOpenAuditDialog({
+            title: `Delete Tank ${tank.code}`,
+            confirmLabel: 'Delete Tank',
+            onConfirm: async (reason: string) => {
+                onSetAuditSubmitting(true)
+                try {
+                    const res = await fetch(
+                        `/api/store/tanks/${encodeURIComponent(tank.code)}`,
+                        {
+                            method: 'DELETE',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ reason }),
+                        },
+                    )
+                    const json = await res.json()
+                    if (!res.ok || !json.ok) {
+                        setTankFormError(
+                            extractApiErrorMessage(
+                                json,
+                                'Failed to delete tank',
+                            ),
+                        )
+                        onCloseAuditDialog()
+                        return
+                    }
+                    if (selectedTankCode === tank.code) {
+                        setSelectedTankCode(null)
+                    }
+                    if (editingTank?.code === tank.code) {
+                        resetTankForm()
+                    }
+                    onCloseAuditDialog()
+                    onActionMessage(`Deleted tank ${tank.code}`)
+                    await loadData()
+                    onDataChanged()
+                } catch {
+                    setTankFormError('Network error while deleting tank')
+                    onCloseAuditDialog()
+                } finally {
+                    onSetAuditSubmitting(false)
+                }
+            },
+        })
     }
 
     const submitCreate = async () => {
@@ -389,19 +593,31 @@ export function TankPutAwayTab({
 
     return (
         <div className="space-y-5">
-            {/* Tank Capacity Monitor Strip */}
+            {/* Tank Capacity Monitor Strip (Active Tanks only) */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {tanks.map((tank) => {
+                {activeTanks.map((tank) => {
                     const barColor =
                         tank.utilizationPct >= 95
                             ? 'bg-error'
                             : tank.utilizationPct >= 80
                               ? 'bg-warning'
                               : 'bg-primary'
+                    const isSelected = selectedTankCode === tank.code
                     return (
-                        <div
+                        <button
                             key={tank.code}
-                            className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() =>
+                                setSelectedTankCode((prev) =>
+                                    prev === tank.code ? null : tank.code,
+                                )
+                            }
+                            className={`w-full cursor-pointer rounded-xl border p-4 text-left transition-all ${
+                                isSelected
+                                    ? 'border-primary bg-primary-subtle/20 ring-2 ring-primary/25 dark:bg-primary-subtle/10'
+                                    : 'border-gray-200 bg-white hover:border-primary/50 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-primary/50'
+                            }`}
                         >
                             <div className="flex items-start justify-between gap-2">
                                 <div className="flex items-center gap-2.5">
@@ -420,10 +636,20 @@ export function TankPutAwayTab({
                                         </div>
                                     </div>
                                 </div>
-                                <StatusPill
-                                    status={tank.active ? 'ACTIVE' : 'INACTIVE'}
-                                    code={tank.active ? 'ACTIVE' : 'INACTIVE'}
-                                />
+                                <div className="flex items-center gap-1.5">
+                                    {isSelected && (
+                                        <span className="inline-flex items-center gap-1 rounded-md bg-primary-subtle px-2 py-0.5 font-mono text-[11px] font-bold text-primary">
+                                            <PiFunnelSimpleDuotone
+                                                aria-hidden="true"
+                                            />
+                                            Filtered
+                                        </span>
+                                    )}
+                                    <StatusPill
+                                        status="ACTIVE"
+                                        code="ACTIVE"
+                                    />
+                                </div>
                             </div>
 
                             <div className="mt-3 flex items-baseline justify-between font-mono text-xs tabular-nums">
@@ -452,31 +678,70 @@ export function TankPutAwayTab({
                                     style={{ width: `${tank.utilizationPct}%` }}
                                 />
                             </div>
-                        </div>
+                        </button>
                     )
                 })}
             </div>
 
             <ErpDataTable
-                data={tankPutAways}
+                data={filteredPutAways}
                 columns={columns}
                 searchPlaceholder="Search FG lot, tank, CL lot..."
                 emptyLabel={
                     loading
                         ? 'Loading FG tank put-aways...'
-                        : 'No FG tank put-aways found'
+                        : selectedTankCode
+                          ? `No FG lots in ${selectedTankCode}${showHistory ? '' : ' (toggle History for consolidated lots)'}`
+                          : showHistory
+                            ? 'No FG tank put-aways found'
+                            : 'No FG lots currently sitting in tanks'
                 }
                 toolbarActions={
-                    canWrite ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                        {selectedTankCode && (
+                            <Button
+                                size="sm"
+                                variant="plain"
+                                icon={<PiXDuotone aria-hidden="true" />}
+                                onClick={() => setSelectedTankCode(null)}
+                            >
+                                Filter: {selectedTankCode}
+                            </Button>
+                        )}
                         <Button
                             size="sm"
-                            variant="solid"
-                            icon={<PiPlusCircleDuotone aria-hidden="true" />}
-                            onClick={openCreateDrawer}
+                            variant={showHistory ? 'solid' : 'plain'}
+                            aria-pressed={showHistory}
+                            icon={
+                                <PiClockCounterClockwiseDuotone aria-hidden="true" />
+                            }
+                            onClick={() => setShowHistory((prev) => !prev)}
                         >
-                            + FG Put-Away
+                            History
                         </Button>
-                    ) : undefined
+                        {canWrite && (
+                            <>
+                                <Button
+                                    size="sm"
+                                    variant="plain"
+                                    icon={<PiGearSixDuotone aria-hidden="true" />}
+                                    onClick={openManageTanksDrawer}
+                                >
+                                    Manage Tanks
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="solid"
+                                    icon={
+                                        <PiPlusCircleDuotone aria-hidden="true" />
+                                    }
+                                    onClick={openCreateDrawer}
+                                >
+                                    + FG Put-Away
+                                </Button>
+                            </>
+                        )}
+                    </div>
                 }
             />
 
@@ -574,6 +839,165 @@ export function TankPutAwayTab({
                         </FormItem>
                     </div>
                 </Form>
+            </CrudSlideDrawer>
+
+            <CrudSlideDrawer
+                open={tankDrawerOpen}
+                title={
+                    editingTank
+                        ? `Edit Tank ${editingTank.code}`
+                        : 'Manage Tanks'
+                }
+                icon={<PiGearSixDuotone />}
+                onClose={() => {
+                    setTankDrawerOpen(false)
+                    resetTankForm()
+                }}
+                onSubmit={handleTankDrawerSubmit}
+                submitting={tankSubmitting}
+                submitLabel={editingTank ? 'Update Tank' : 'Add Tank'}
+            >
+                <div className="space-y-5">
+                    <Form className="space-y-4">
+                        {tankFormError && (
+                            <Alert showIcon type="danger">
+                                {tankFormError}
+                            </Alert>
+                        )}
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <FormItem label="Tank Code">
+                                <Input
+                                    value={tankCodeForm}
+                                    disabled={Boolean(editingTank)}
+                                    placeholder="e.g. TANK-05"
+                                    onChange={(e) =>
+                                        setTankCodeForm(e.target.value)
+                                    }
+                                />
+                            </FormItem>
+                            <FormItem label="Status">
+                                <Select
+                                    options={[
+                                        { value: 'ACTIVE', label: 'ACTIVE' },
+                                        {
+                                            value: 'INACTIVE',
+                                            label: 'INACTIVE',
+                                        },
+                                    ]}
+                                    value={
+                                        tankActiveForm
+                                            ? {
+                                                  value: 'ACTIVE',
+                                                  label: 'ACTIVE',
+                                              }
+                                            : {
+                                                  value: 'INACTIVE',
+                                                  label: 'INACTIVE',
+                                              }
+                                    }
+                                    onChange={(opt) =>
+                                        setTankActiveForm(
+                                            opt?.value !== 'INACTIVE',
+                                        )
+                                    }
+                                />
+                            </FormItem>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <FormItem label="Tank Name">
+                                <Input
+                                    value={tankNameForm}
+                                    placeholder="e.g. Holding Tank 5"
+                                    onChange={(e) =>
+                                        setTankNameForm(e.target.value)
+                                    }
+                                />
+                            </FormItem>
+                            <FormItem label="Capacity (kg)">
+                                <Input
+                                    type="number"
+                                    step="0.001"
+                                    value={tankCapacityForm}
+                                    placeholder="e.g. 10000"
+                                    onChange={(e) =>
+                                        setTankCapacityForm(e.target.value)
+                                    }
+                                />
+                            </FormItem>
+                        </div>
+
+                        {editingTank && (
+                            <div className="flex justify-end">
+                                <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="plain"
+                                    onClick={resetTankForm}
+                                >
+                                    Cancel Edit
+                                </Button>
+                            </div>
+                        )}
+                    </Form>
+
+                    <div className="border-t border-gray-200 pt-4 dark:border-gray-700">
+                        <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                            All Tanks ({tanks.length})
+                        </div>
+                        <div className="space-y-2">
+                            {tanks.map((tank) => (
+                                <div
+                                    key={tank.code}
+                                    className="flex items-center justify-between gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 dark:border-gray-700 dark:bg-gray-800/70"
+                                >
+                                    <div className="min-w-0">
+                                        <div className="flex items-center gap-2">
+                                            <span className="font-mono text-xs font-bold text-gray-900 dark:text-gray-100">
+                                                {tank.code}
+                                            </span>
+                                            <StatusPill
+                                                status={
+                                                    tank.active
+                                                        ? 'ACTIVE'
+                                                        : 'INACTIVE'
+                                                }
+                                                code={
+                                                    tank.active
+                                                        ? 'ACTIVE'
+                                                        : 'INACTIVE'
+                                                }
+                                            />
+                                        </div>
+                                        <div className="truncate text-xs text-gray-500">
+                                            {tank.name} •{' '}
+                                            <span className="font-mono tabular-nums">
+                                                {formatKg(tank.currentKg)} /{' '}
+                                                {formatKg(tank.capacityKg)} kg
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className="flex shrink-0 items-center gap-1">
+                                        <IconActionButton
+                                            icon={<PiPencilSimpleDuotone />}
+                                            label={`Edit tank ${tank.code}`}
+                                            onClick={() => startEditTank(tank)}
+                                        />
+                                        <IconActionButton
+                                            icon={<PiTrashDuotone />}
+                                            label={`Delete tank ${tank.code}`}
+                                            tone="danger"
+                                            onClick={() =>
+                                                requestDeleteTank(tank)
+                                            }
+                                        />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
             </CrudSlideDrawer>
         </div>
     )

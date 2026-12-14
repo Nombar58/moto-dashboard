@@ -161,6 +161,13 @@ export interface ConsolidationRow {
         capacityKg: string | number
         active: boolean
     } | null
+    packaging?: Array<{
+        packageNo: string
+        packagingTypeCode: 'DRUM' | 'IBC' | 'TANK_CAR'
+        containerNo?: string | null
+        tareKg: string | number
+        netKg: string | number
+    }>
 }
 
 export interface PackagingTypeOption {

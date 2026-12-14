@@ -212,6 +212,8 @@ export interface ConsolidationRow {
         packageNo: string
         packagedAt: string
         netKg: string | number
+        tareKg?: string | number
+        containerNo?: string | null
         packagingTypeCode: string
     }>
     _count?: {
