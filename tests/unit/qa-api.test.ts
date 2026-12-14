@@ -461,11 +461,18 @@ const { mockPrisma, state } = vi.hoisted(() => {
             findMany: vi.fn(async ({ where }: any = {}) => {
                 let rows = Array.from(dbState.deliveries.values())
                 if (where?.coaCertificates?.none !== undefined) {
+                    const excludedStatus =
+                        where.coaCertificates.none?.status?.not
                     rows = rows.filter(
                         (d) =>
                             !Array.from(
                                 dbState.coaCertificates.values(),
-                            ).some((c) => c.deliveryNo === d.deliveryNo),
+                            ).some(
+                                (c) =>
+                                    c.deliveryNo === d.deliveryNo &&
+                                    (!excludedStatus ||
+                                        c.status !== excludedStatus),
+                            ),
                     )
                 }
                 return rows.map(hydrateDelivery)
@@ -1309,8 +1316,94 @@ describe('QA & COA API endpoints', () => {
                     maxFfaPct: 0.48,
                     reason: 'Adjust max FFA',
                 }),
-                )
+            )
             expect(patchSpec.status).toBe(200)
+
+            // Reject mismatched specCode vs stage
+            const mismatchedOilSpec = await createSpecHandler(
+                await makeReq('http://localhost/api/qa/specs', 'POST', 1, {
+                    specCode: 'FG-OIL',
+                    stage: 'CRACKLING',
+                    maxMoisturePct: 9.0,
+                }),
+            )
+            expect(mismatchedOilSpec.status).toBe(400)
+
+            const mismatchedCkSpec = await createSpecHandler(
+                await makeReq('http://localhost/api/qa/specs', 'POST', 1, {
+                    specCode: 'CK-MOIST',
+                    stage: 'POST_PRODUCTION',
+                    maxFfaPct: 0.5,
+                    maxMcPct: 0.2,
+                }),
+            )
+            expect(mismatchedCkSpec.status).toBe(400)
+        })
+
+        it('keeps deliveries with only VOID COAs in pendingCoaDeliveries and excludes deliveries with ISSUED COAs', async () => {
+            await createInspectionHandler(
+                await makeReq(
+                    'http://localhost/api/qa/inspections',
+                    'POST',
+                    1,
+                    {
+                        lotNo: 'FG-BT-261210-01',
+                        stage: 'POST_PRODUCTION',
+                        inspectedAt: '2026-12-10T04:00:00.000Z',
+                        ffaPct: 0.4,
+                        mcPct: 0.1,
+                    },
+                ),
+            )
+
+            // Issue COA -> DN-261210-01 leaves pendingCoaDeliveries
+            const coaRes = await createCoaHandler(
+                await makeReq('http://localhost/api/qa/coa', 'POST', 1, {
+                    issuedAt: '2026-12-10T11:00:00.000Z',
+                    deliveryNo: 'DN-261210-01',
+                }),
+            )
+            expect(coaRes.status).toBe(201)
+            const coaNo = (await coaRes.json()).data.coaNo
+
+            const afterIssuedSummary = await getQaSummaryHandler(
+                await makeReq('http://localhost/api/qa/summary', 'GET', 1),
+            )
+            expect(afterIssuedSummary.status).toBe(200)
+            expect(
+                (await afterIssuedSummary.json()).data.pendingCoaDeliveries,
+            ).toHaveLength(0)
+            expect(mockPrisma.delivery.findMany).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    where: {
+                        coaCertificates: { none: { status: { not: 'VOID' } } },
+                    },
+                }),
+            )
+
+            // Void COA -> DN-261210-01 reappears in pendingCoaDeliveries
+            const voidRes = await patchCoaHandler(
+                await makeReq(
+                    `http://localhost/api/qa/coa/${coaNo}`,
+                    'PATCH',
+                    1,
+                    {
+                        status: 'VOID',
+                        reason: 'Void incorrect certificate',
+                    },
+                ),
+                { params: Promise.resolve({ coaNo }) },
+            )
+            expect(voidRes.status).toBe(200)
+
+            const afterVoidSummary = await getQaSummaryHandler(
+                await makeReq('http://localhost/api/qa/summary', 'GET', 1),
+            )
+            expect(afterVoidSummary.status).toBe(200)
+            const pendingAfterVoid = (await afterVoidSummary.json()).data
+                .pendingCoaDeliveries
+            expect(pendingAfterVoid).toHaveLength(1)
+            expect(pendingAfterVoid[0].deliveryNo).toBe('DN-261210-01')
         })
     })
 

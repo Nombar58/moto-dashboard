@@ -131,6 +131,22 @@ export const CreateQaSpecSchema = z
     })
     .strict()
     .superRefine((data, ctx) => {
+        if (data.specCode === 'FG-OIL' && data.stage === 'CRACKLING') {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['stage'],
+                message:
+                    'FG-OIL spec requires stage POST_PRODUCTION or POST_CONSOLIDATION',
+            })
+        }
+        if (data.specCode === 'CK-MOIST' && data.stage !== 'CRACKLING') {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['stage'],
+                message: 'CK-MOIST spec requires stage CRACKLING',
+            })
+        }
+
         if (data.stage === 'CRACKLING') {
             if (
                 data.maxMoisturePct === undefined ||

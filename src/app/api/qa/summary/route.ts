@@ -60,7 +60,7 @@ export async function GET(req: Request) {
             }),
             prisma.delivery.findMany({
                 where: {
-                    coaCertificates: { none: {} },
+                    coaCertificates: { none: { status: { not: 'VOID' } } },
                 },
                 orderBy: [{ deliveryDate: 'desc' }, { deliveryNo: 'desc' }],
                 include: {
