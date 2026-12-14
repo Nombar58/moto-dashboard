@@ -116,6 +116,12 @@ function batchFromFgLot(lotNo: string): string {
     return lotNo.startsWith('FG-') ? lotNo.slice(3) : lotNo
 }
 
+function uniqueStrings(values: Array<string | null | undefined>): string[] {
+    return Array.from(
+        new Set(values.filter((v): v is string => typeof v === 'string' && v.length > 0)),
+    )
+}
+
 class TraceGraphBuilder {
     private readonly nodeMap = new Map<string, TraceNode>()
     private readonly edgeMap = new Map<string, TraceEdge>()
@@ -124,6 +130,10 @@ class TraceGraphBuilder {
         if (!this.nodeMap.has(node.id)) {
             this.nodeMap.set(node.id, node)
         }
+    }
+
+    getNode(id: string): TraceNode | undefined {
+        return this.nodeMap.get(id)
     }
 
     addEdge(edge: Omit<TraceEdge, 'id'>): void {
@@ -203,6 +213,8 @@ class TraceGraphBuilder {
 /**
  * Projects a full traceability graph to strictly RM-SO nodes (`SUPPLIER`, `RECEIVING`,
  * `SALES_ORDER`, `CUSTOMER`) for `PURCHASE` role without exposing internal Production/QA metrics.
+ * Uses directed BFS across `fullEdges` from each `RECEIVING` node so `RM_TO_SO_LINK` edges
+ * are emitted ONLY between genuinely connected RM lots and Sales Orders.
  */
 function projectGraphForPurchase(
     direction: TraceDirection,
@@ -214,7 +226,13 @@ function projectGraphForPurchase(
     const allowedBuilder = new TraceGraphBuilder()
     const nodeById = new Map(fullNodes.map((n) => [n.id, n]))
 
-    const supplierNodes: TraceNode[] = []
+    const adjacency = new Map<string, string[]>()
+    for (const edge of fullEdges) {
+        const list = adjacency.get(edge.from) ?? []
+        list.push(edge.to)
+        adjacency.set(edge.from, list)
+    }
+
     const receivingNodes: TraceNode[] = []
     const soNodes: TraceNode[] = []
     const customerNodes: TraceNode[] = []
@@ -240,7 +258,6 @@ function projectGraphForPurchase(
                     : {}),
         }
         allowedBuilder.addNode(sanitized)
-        if (node.stage === 'SUPPLIER') supplierNodes.push(sanitized)
         if (node.stage === 'RECEIVING') receivingNodes.push(sanitized)
         if (node.stage === 'SALES_ORDER') soNodes.push(sanitized)
         if (node.stage === 'CUSTOMER') customerNodes.push(sanitized)
@@ -266,35 +283,63 @@ function projectGraphForPurchase(
         }
     }
 
-    // Add direct RM -> SO (or RM -> Customer) links without exposing Batch/CL/PK intermediaries
+    // Directed BFS from each RECEIVING node to find ONLY genuinely reachable SalesOrders / Customers
     for (const rmNode of receivingNodes) {
-        if (soNodes.length > 0) {
-            for (const soNode of soNodes) {
-                allowedBuilder.addEdge({
-                    from: rmNode.id,
-                    to: soNode.id,
-                    stage: 'RM_TO_SO_LINK',
-                })
+        const visited = new Set<string>([rmNode.id])
+        const queue: string[] = [rmNode.id]
+        const reachableSos = new Set<string>()
+        const reachableCustomersViaDeliveryWithoutSo = new Set<string>()
+
+        while (queue.length > 0) {
+            const currentId = queue.shift()!
+            const nextIds = adjacency.get(currentId) ?? []
+            const currentNode = nodeById.get(currentId)
+
+            for (const nextId of nextIds) {
+                const nextNode = nodeById.get(nextId)
+                if (!nextNode) continue
+
+                if (nextNode.stage === 'SALES_ORDER') {
+                    reachableSos.add(nextNode.id)
+                } else if (
+                    nextNode.stage === 'CUSTOMER' &&
+                    currentNode?.stage === 'DELIVERY' &&
+                    !currentNode.meta?.soNumber
+                ) {
+                    reachableCustomersViaDeliveryWithoutSo.add(nextNode.id)
+                }
+
+                if (!visited.has(nextId)) {
+                    visited.add(nextId)
+                    queue.push(nextId)
+                }
             }
-        } else {
-            for (const cusNode of customerNodes) {
-                allowedBuilder.addEdge({
-                    from: rmNode.id,
-                    to: cusNode.id,
-                    stage: 'RM_TO_CUSTOMER_LINK',
-                })
-            }
+        }
+
+        for (const soId of reachableSos) {
+            allowedBuilder.addEdge({
+                from: rmNode.id,
+                to: soId,
+                stage: 'RM_TO_SO_LINK',
+            })
+        }
+
+        for (const cusId of reachableCustomersViaDeliveryWithoutSo) {
+            allowedBuilder.addEdge({
+                from: rmNode.id,
+                to: cusId,
+                stage: 'RM_TO_CUSTOMER_LINK',
+            })
         }
     }
 
-    // Ensure SO -> Customer links exist
+    // Ensure SO -> Customer links match exact customerCode
     for (const soNode of soNodes) {
-        const linkedCustomerCode = fullNodes.find(
-            (n) =>
-                n.stage === 'SALES_ORDER' &&
-                n.id === soNode.id &&
-                typeof n.meta?.customerCode === 'string',
-        )?.meta?.customerCode as string | undefined
+        const fullSoNode = nodeById.get(soNode.id)
+        const linkedCustomerCode =
+            typeof fullSoNode?.meta?.customerCode === 'string'
+                ? fullSoNode.meta.customerCode
+                : undefined
 
         if (linkedCustomerCode) {
             const cusNode = customerNodes.find(
@@ -310,7 +355,6 @@ function projectGraphForPurchase(
         }
     }
 
-    void supplierNodes
     return allowedBuilder.build(direction, rootKey, role)
 }
 
@@ -374,7 +418,7 @@ function buildLatestQaSummaryMap(
 
 /**
  * Traces backward from a downstream document/lot (`DN-`, `PK-`, `CL-`, `CK-`, `SO-`, `BT-`, `FG-BT-`)
- * all the way to `RM` lots and `Supplier`s.
+ * all the way to `RM` lots and `Supplier`s using targeted stage-by-stage queries.
  */
 export async function traceBackward(
     prisma: PrismaClient,
@@ -421,10 +465,10 @@ export async function traceBackward(
                 { key },
             )
         }
-        const allDeliveries = await prisma.delivery.findMany({
+        const matchedDeliveries = await prisma.delivery.findMany({
             where: { soNumber: key },
         })
-        deliveryIds = allDeliveries
+        deliveryIds = matchedDeliveries
             .filter((d) => d.soNumber === key)
             .map((d) => d.deliveryNo)
 
@@ -517,29 +561,51 @@ export async function traceBackward(
         )
     }
 
-    // Load Deliveries + Items + SalesOrders + Customers
+    // 1. Deliveries + DeliveryItems -> targeted SalesOrders + Customers
     if (deliveryIds.length > 0) {
         const deliverySet = new Set(deliveryIds)
-        const [allDeliveries, allDeliveryItems, allSos, allCustomers] =
-            await Promise.all([
-                prisma.delivery.findMany({
-                    where: { deliveryNo: { in: deliveryIds } },
-                }),
-                prisma.deliveryItem.findMany({
-                    where: { deliveryNo: { in: deliveryIds } },
-                }),
-                prisma.salesOrder.findMany(),
-                prisma.customer.findMany(),
-            ])
+        const [rawDeliveries, rawItems] = await Promise.all([
+            prisma.delivery.findMany({
+                where: { deliveryNo: { in: deliveryIds } },
+            }),
+            prisma.deliveryItem.findMany({
+                where: { deliveryNo: { in: deliveryIds } },
+            }),
+        ])
 
-        const deliveries = allDeliveries.filter((d) =>
+        const deliveries = rawDeliveries.filter((d) =>
             deliverySet.has(d.deliveryNo),
         )
-        const items = allDeliveryItems.filter((i) =>
-            deliverySet.has(i.deliveryNo),
+        const items = rawItems.filter((i) => deliverySet.has(i.deliveryNo))
+
+        const soNumbers = uniqueStrings(deliveries.map((d) => d.soNumber))
+        const customerCodes = uniqueStrings(
+            deliveries.map((d) => d.customerCode),
         )
-        const soByNo = new Map(allSos.map((s) => [s.soNumber, s]))
-        const custByCode = new Map(allCustomers.map((c) => [c.code, c]))
+
+        const [rawSos, rawCustomers] = await Promise.all([
+            soNumbers.length > 0
+                ? prisma.salesOrder.findMany({
+                      where: { soNumber: { in: soNumbers } },
+                  })
+                : Promise.resolve([]),
+            customerCodes.length > 0
+                ? prisma.customer.findMany({
+                      where: { code: { in: customerCodes } },
+                  })
+                : Promise.resolve([]),
+        ])
+
+        const soSet = new Set(soNumbers)
+        const custSet = new Set(customerCodes)
+        const soByNo = new Map(
+            rawSos.filter((s) => soSet.has(s.soNumber)).map((s) => [s.soNumber, s]),
+        )
+        const custByCode = new Map(
+            rawCustomers
+                .filter((c) => custSet.has(c.code))
+                .map((c) => [c.code, c]),
+        )
 
         for (const d of deliveries) {
             const dnItems = items.filter((i) => i.deliveryNo === d.deliveryNo)
@@ -627,14 +693,14 @@ export async function traceBackward(
         }
     }
 
-    // Load Packaging -> Consolidations
-    packageIds = Array.from(new Set(packageIds))
+    // 2. Packaging -> Consolidations
+    packageIds = uniqueStrings(packageIds)
     if (packageIds.length > 0) {
         const pkgSet = new Set(packageIds)
-        const allPackages = await prisma.packaging.findMany({
+        const rawPackages = await prisma.packaging.findMany({
             where: { packageNo: { in: packageIds } },
         })
-        const pkgs = allPackages.filter((p) => pkgSet.has(p.packageNo))
+        const pkgs = rawPackages.filter((p) => pkgSet.has(p.packageNo))
         for (const p of pkgs) {
             builder.addNode({
                 id: `PACKAGING:${p.packageNo}`,
@@ -660,86 +726,54 @@ export async function traceBackward(
         }
     }
 
-    // Load QA Inspections for annotations
-    const allQa = await prisma.qaInspection.findMany()
-    const qaByLot = buildLatestQaSummaryMap(allQa)
-
-    // Load Consolidations -> ConsolidationSources -> FG-BT
-    clIds = Array.from(new Set(clIds))
+    // 3. Consolidations -> ConsolidationSources -> TankPutAways & targeted QA
+    clIds = uniqueStrings(clIds)
+    ckIds = uniqueStrings(ckIds)
     const batchIdsFromSources: string[] = [...directBatchIds]
+
+    let cls: Awaited<ReturnType<typeof prisma.consolidation.findMany>> = []
+    let clSources: Awaited<
+        ReturnType<typeof prisma.consolidationSource.findMany>
+    > = []
+    let fgLotIds: string[] = []
+    let tpaByLot = new Map<
+        string,
+        Awaited<ReturnType<typeof prisma.tankPutAway.findMany>>[number]
+    >()
+
     if (clIds.length > 0) {
         const clSet = new Set(clIds)
-        const [allCls, allClSources, allTankPutAways] = await Promise.all([
+        const [rawCls, rawClSources] = await Promise.all([
             prisma.consolidation.findMany({
                 where: { clLotNo: { in: clIds } },
             }),
             prisma.consolidationSource.findMany({
                 where: { clLotNo: { in: clIds } },
             }),
-            prisma.tankPutAway.findMany(),
         ])
-        const cls = allCls.filter((c) => clSet.has(c.clLotNo))
-        const clSources = allClSources.filter((s) => clSet.has(s.clLotNo))
-        const tpaByLot = new Map(allTankPutAways.map((t) => [t.lotNo, t]))
+        cls = rawCls.filter((c) => clSet.has(c.clLotNo))
+        clSources = rawClSources.filter((s) => clSet.has(s.clLotNo))
+        fgLotIds = uniqueStrings(clSources.map((s) => s.lotNo))
 
-        for (const cl of cls) {
-            const qa = qaByLot.get(cl.clLotNo)
-            builder.addNode({
-                id: `CONSOLIDATION:${cl.clLotNo}`,
-                stage: 'CONSOLIDATION',
-                code: cl.clLotNo,
-                label: `Consolidation ${cl.clLotNo}`,
-                timestamp: toIso(cl.consolidatedAt),
-                kg: round3(Number(cl.outputKg)),
-                status: qa?.result ?? null,
-                meta: {
-                    destTankCode: cl.destTankCode,
-                    remainingKg: round3(Number(cl.remainingKg)),
-                    ...(qa ? { qa } : {}),
-                },
+        if (fgLotIds.length > 0) {
+            const fgSet = new Set(fgLotIds)
+            const rawTankPutAways = await prisma.tankPutAway.findMany({
+                where: { lotNo: { in: fgLotIds } },
             })
-        }
-
-        for (const src of clSources) {
-            const batchNo = batchFromFgLot(src.lotNo)
-            batchIdsFromSources.push(batchNo)
-            const tpa = tpaByLot.get(src.lotNo)
-            const fgQa = qaByLot.get(src.lotNo)
-
-            builder.addNode({
-                id: `FINISH_GOOD:${src.lotNo}`,
-                stage: 'FINISH_GOOD',
-                code: src.lotNo,
-                label: `Finish Good ${src.lotNo}`,
-                timestamp: toIso(tpa?.at),
-                kg: round3(Number(src.kg)),
-                status: fgQa?.result ?? null,
-                meta: {
-                    tankCode: src.tankCode,
-                    ...(fgQa ? { qa: fgQa } : {}),
-                },
-            })
-            builder.addEdge({
-                from: `FINISH_GOOD:${src.lotNo}`,
-                to: `CONSOLIDATION:${src.clLotNo}`,
-                stage: 'FG_TO_CL',
-                kg: round3(Number(src.kg)),
-                at: toIso(tpa?.at),
-            })
-            builder.addEdge({
-                from: `BATCH:${batchNo}`,
-                to: `FINISH_GOOD:${src.lotNo}`,
-                stage: 'BT_TO_FG',
-                kg: round3(Number(src.kg)),
-            })
+            tpaByLot = new Map(
+                rawTankPutAways
+                    .filter((t) => fgSet.has(t.lotNo))
+                    .map((t) => [t.lotNo, t]),
+            )
         }
     }
 
-    // Load CracklingLots -> CracklingSources -> Batches
-    ckIds = Array.from(new Set(ckIds))
+    let cks: Awaited<ReturnType<typeof prisma.cracklingLot.findMany>> = []
+    let ckSources: Awaited<ReturnType<typeof prisma.cracklingSource.findMany>> =
+        []
     if (ckIds.length > 0) {
         const ckSet = new Set(ckIds)
-        const [allCks, allCkSources] = await Promise.all([
+        const [rawCks, rawCkSources] = await Promise.all([
             prisma.cracklingLot.findMany({
                 where: { ckLotNo: { in: ckIds } },
             }),
@@ -747,42 +781,106 @@ export async function traceBackward(
                 where: { ckLotNo: { in: ckIds } },
             }),
         ])
-        const cks = allCks.filter((c) => ckSet.has(c.ckLotNo))
-        const ckSources = allCkSources.filter((s) => ckSet.has(s.ckLotNo))
-
-        for (const ck of cks) {
-            const qa = qaByLot.get(ck.ckLotNo)
-            builder.addNode({
-                id: `CRACKLING:${ck.ckLotNo}`,
-                stage: 'CRACKLING',
-                code: ck.ckLotNo,
-                label: `Crackling ${ck.ckLotNo}`,
-                timestamp: toIso(ck.collectedAt),
-                kg: round3(Number(ck.remainingKg)),
-                status: qa?.result ?? null,
-                meta: {
-                    productSku: ck.productSku,
-                    ...(qa ? { qa } : {}),
-                },
-            })
-        }
-
-        for (const src of ckSources) {
-            batchIdsFromSources.push(src.batchNo)
-            builder.addEdge({
-                from: `BATCH:${src.batchNo}`,
-                to: `CRACKLING:${src.ckLotNo}`,
-                stage: 'BT_TO_CK',
-                kg: round3(Number(src.kg)),
-            })
-        }
+        cks = rawCks.filter((c) => ckSet.has(c.ckLotNo))
+        ckSources = rawCkSources.filter((s) => ckSet.has(s.ckLotNo))
     }
 
-    // Load Batches -> Requisitions -> RequisitionIssues -> Receivings -> Suppliers
-    const batchIds = Array.from(new Set(batchIdsFromSources))
+    const qaTargetLots = uniqueStrings([...clIds, ...fgLotIds, ...ckIds])
+    const qaLotSet = new Set(qaTargetLots)
+    const rawQa =
+        qaTargetLots.length > 0
+            ? await prisma.qaInspection.findMany({
+                  where: { lotNo: { in: qaTargetLots } },
+              })
+            : []
+    const qaByLot = buildLatestQaSummaryMap(
+        rawQa.filter((q) => qaLotSet.has(q.lotNo)),
+    )
+
+    for (const cl of cls) {
+        const qa = qaByLot.get(cl.clLotNo)
+        builder.addNode({
+            id: `CONSOLIDATION:${cl.clLotNo}`,
+            stage: 'CONSOLIDATION',
+            code: cl.clLotNo,
+            label: `Consolidation ${cl.clLotNo}`,
+            timestamp: toIso(cl.consolidatedAt),
+            kg: round3(Number(cl.outputKg)),
+            status: qa?.result ?? null,
+            meta: {
+                destTankCode: cl.destTankCode,
+                remainingKg: round3(Number(cl.remainingKg)),
+                ...(qa ? { qa } : {}),
+            },
+        })
+    }
+
+    for (const src of clSources) {
+        const batchNo = batchFromFgLot(src.lotNo)
+        batchIdsFromSources.push(batchNo)
+        const tpa = tpaByLot.get(src.lotNo)
+        const fgQa = qaByLot.get(src.lotNo)
+
+        builder.addNode({
+            id: `FINISH_GOOD:${src.lotNo}`,
+            stage: 'FINISH_GOOD',
+            code: src.lotNo,
+            label: `Finish Good ${src.lotNo}`,
+            timestamp: toIso(tpa?.at),
+            kg: round3(Number(src.kg)),
+            status: fgQa?.result ?? null,
+            meta: {
+                tankCode: src.tankCode,
+                ...(fgQa ? { qa: fgQa } : {}),
+            },
+        })
+        builder.addEdge({
+            from: `FINISH_GOOD:${src.lotNo}`,
+            to: `CONSOLIDATION:${src.clLotNo}`,
+            stage: 'FG_TO_CL',
+            kg: round3(Number(src.kg)),
+            at: toIso(tpa?.at),
+        })
+        builder.addEdge({
+            from: `BATCH:${batchNo}`,
+            to: `FINISH_GOOD:${src.lotNo}`,
+            stage: 'BT_TO_FG',
+            kg: round3(Number(src.kg)),
+        })
+    }
+
+    for (const ck of cks) {
+        const qa = qaByLot.get(ck.ckLotNo)
+        builder.addNode({
+            id: `CRACKLING:${ck.ckLotNo}`,
+            stage: 'CRACKLING',
+            code: ck.ckLotNo,
+            label: `Crackling ${ck.ckLotNo}`,
+            timestamp: toIso(ck.collectedAt),
+            kg: round3(Number(ck.remainingKg)),
+            status: qa?.result ?? null,
+            meta: {
+                productSku: ck.productSku,
+                ...(qa ? { qa } : {}),
+            },
+        })
+    }
+
+    for (const src of ckSources) {
+        batchIdsFromSources.push(src.batchNo)
+        builder.addEdge({
+            from: `BATCH:${src.batchNo}`,
+            to: `CRACKLING:${src.ckLotNo}`,
+            stage: 'BT_TO_CK',
+            kg: round3(Number(src.kg)),
+        })
+    }
+
+    // 4. Batches -> Requisitions -> RequisitionIssues -> Receivings -> targeted Suppliers
+    const batchIds = uniqueStrings(batchIdsFromSources)
     if (batchIds.length > 0) {
         const batchSet = new Set(batchIds)
-        const [allBatches, allFinishGoods] = await Promise.all([
+        const [rawBatches, rawFinishGoods] = await Promise.all([
             prisma.batch.findMany({
                 where: { batchNo: { in: batchIds } },
             }),
@@ -790,42 +888,65 @@ export async function traceBackward(
                 where: { batchNo: { in: batchIds } },
             }),
         ])
-        const batches = allBatches.filter((b) => batchSet.has(b.batchNo))
-        const fgByBatch = new Map(allFinishGoods.map((f) => [f.batchNo, f]))
+        const batches = rawBatches.filter((b) => batchSet.has(b.batchNo))
+        const fgByBatch = new Map(
+            rawFinishGoods
+                .filter((f) => batchSet.has(f.batchNo))
+                .map((f) => [f.batchNo, f]),
+        )
 
-        const reqNos = Array.from(new Set(batches.map((b) => b.requisitionNo)))
+        const reqNos = uniqueStrings(batches.map((b) => b.requisitionNo))
         const reqSet = new Set(reqNos)
 
-        const [allReqs, allIssues] = await Promise.all([
-            prisma.requisition.findMany({
-                where: { requisitionNo: { in: reqNos } },
-            }),
-            prisma.requisitionIssue.findMany({
-                where: { requisitionNo: { in: reqNos } },
-            }),
-        ])
-        const reqs = allReqs.filter((r) => reqSet.has(r.requisitionNo))
-        const issues = allIssues.filter((i) => reqSet.has(i.requisitionNo))
+        const [rawReqs, rawIssues] =
+            reqNos.length > 0
+                ? await Promise.all([
+                      prisma.requisition.findMany({
+                          where: { requisitionNo: { in: reqNos } },
+                      }),
+                      prisma.requisitionIssue.findMany({
+                          where: { requisitionNo: { in: reqNos } },
+                      }),
+                  ])
+                : [[], []]
+        const reqs = rawReqs.filter((r) => reqSet.has(r.requisitionNo))
+        const issues = rawIssues.filter((i) => reqSet.has(i.requisitionNo))
 
-        const rmLotNos = Array.from(new Set(issues.map((i) => i.lotNo)))
+        const rmLotNos = uniqueStrings(issues.map((i) => i.lotNo))
         const rmLotSet = new Set(rmLotNos)
 
-        const [allReceivings, allRecvSuppliers, allSuppliers] =
-            await Promise.all([
-                prisma.receiving.findMany({
-                    where: { lotNo: { in: rmLotNos } },
-                }),
-                prisma.receivingSupplier.findMany({
-                    where: { lotNo: { in: rmLotNos } },
-                }),
-                prisma.supplier.findMany(),
-            ])
+        const [rawReceivings, rawRecvSuppliers] =
+            rmLotNos.length > 0
+                ? await Promise.all([
+                      prisma.receiving.findMany({
+                          where: { lotNo: { in: rmLotNos } },
+                      }),
+                      prisma.receivingSupplier.findMany({
+                          where: { lotNo: { in: rmLotNos } },
+                      }),
+                  ])
+                : [[], []]
 
-        const receivings = allReceivings.filter((r) => rmLotSet.has(r.lotNo))
-        const recvSuppliers = allRecvSuppliers.filter((rs) =>
+        const receivings = rawReceivings.filter((r) => rmLotSet.has(r.lotNo))
+        const recvSuppliers = rawRecvSuppliers.filter((rs) =>
             rmLotSet.has(rs.lotNo),
         )
-        const supplierByCode = new Map(allSuppliers.map((s) => [s.code, s]))
+
+        const supplierCodes = uniqueStrings(
+            recvSuppliers.map((rs) => rs.supplierCode),
+        )
+        const supplierSet = new Set(supplierCodes)
+        const rawSuppliers =
+            supplierCodes.length > 0
+                ? await prisma.supplier.findMany({
+                      where: { code: { in: supplierCodes } },
+                  })
+                : []
+        const supplierByCode = new Map(
+            rawSuppliers
+                .filter((s) => supplierSet.has(s.code))
+                .map((s) => [s.code, s]),
+        )
 
         for (const b of batches) {
             const fg = fgByBatch.get(b.batchNo)
@@ -927,7 +1048,8 @@ export async function traceBackward(
 
 /**
  * Traces forward from an upstream entity (`Supplier`, `RM-`, `RCV-`, `RQ-`, `BT-`, `CL-`, `CK-`)
- * down to `Batch`, `Consolidation`, `CracklingLot`, `Packaging`, `Delivery`, `SalesOrder`, and `Customer`.
+ * down to `Batch`, `Consolidation`, `CracklingLot`, `Packaging`, `Delivery`, `SalesOrder`, and `Customer`
+ * using targeted stage-by-stage queries.
  */
 export async function traceForward(
     prisma: PrismaClient,
@@ -943,118 +1065,17 @@ export async function traceForward(
     const builder = new TraceGraphBuilder()
     const upper = key.toUpperCase()
 
-    const [
-        allSuppliers,
-        allReceivings,
-        allRecvSuppliers,
-        allReqs,
-        allIssues,
-        allBatches,
-        allFinishGoods,
-        allTankPutAways,
-        allCls,
-        allClSources,
-        allCks,
-        allCkSources,
-        allPackaging,
-        allDeliveries,
-        allDeliveryItems,
-        allSos,
-        allCustomers,
-        allQa,
-    ] = await Promise.all([
-        prisma.supplier.findMany(),
-        prisma.receiving.findMany(),
-        prisma.receivingSupplier.findMany(),
-        prisma.requisition.findMany(),
-        prisma.requisitionIssue.findMany(),
-        prisma.batch.findMany(),
-        prisma.finishGood.findMany(),
-        prisma.tankPutAway.findMany(),
-        prisma.consolidation.findMany(),
-        prisma.consolidationSource.findMany(),
-        prisma.cracklingLot.findMany(),
-        prisma.cracklingSource.findMany(),
-        prisma.packaging.findMany(),
-        prisma.delivery.findMany(),
-        prisma.deliveryItem.findMany(),
-        prisma.salesOrder.findMany(),
-        prisma.customer.findMany(),
-        prisma.qaInspection.findMany(),
-    ])
-
-    const qaByLot = buildLatestQaSummaryMap(allQa)
-    const supplierByCode = new Map(allSuppliers.map((s) => [s.code, s]))
-    const receivingByLot = new Map(allReceivings.map((r) => [r.lotNo, r]))
-    const reqByNo = new Map(allReqs.map((r) => [r.requisitionNo, r]))
-    const batchByNo = new Map(allBatches.map((b) => [b.batchNo, b]))
-    const fgByBatch = new Map(allFinishGoods.map((f) => [f.batchNo, f]))
-    const tpaByLot = new Map(allTankPutAways.map((t) => [t.lotNo, t]))
-    const clByNo = new Map(allCls.map((c) => [c.clLotNo, c]))
-    const ckByNo = new Map(allCks.map((c) => [c.ckLotNo, c]))
-    const pkgByNo = new Map(allPackaging.map((p) => [p.packageNo, p]))
-    const dnByNo = new Map(allDeliveries.map((d) => [d.deliveryNo, d]))
-    const soByNo = new Map(allSos.map((s) => [s.soNumber, s]))
-    const custByCode = new Map(allCustomers.map((c) => [c.code, c]))
-
     let startRmLots: string[] = []
     let startBatches: string[] = []
     let startCls: string[] = []
     let startCks: string[] = []
+    let seededReceivings: Awaited<ReturnType<typeof prisma.receiving.findMany>> =
+        []
 
-    const matchedSupplier = supplierByCode.get(key)
-    const matchedReceiving =
-        receivingByLot.get(key) ??
-        allReceivings.find((r) => r.receivingNo === key)
-
-    if (matchedSupplier) {
-        builder.addNode({
-            id: `SUPPLIER:${matchedSupplier.code}`,
-            stage: 'SUPPLIER',
-            code: matchedSupplier.code,
-            label: matchedSupplier.name,
-            timestamp: null,
-            status: matchedSupplier.status,
-            meta: { province: matchedSupplier.province },
+    if (upper.startsWith('RQ-')) {
+        const req = await prisma.requisition.findUnique({
+            where: { requisitionNo: key },
         })
-        const supRms = allRecvSuppliers.filter(
-            (rs) => rs.supplierCode === matchedSupplier.code,
-        )
-        for (const rs of supRms) {
-            startRmLots.push(rs.lotNo)
-            builder.addEdge({
-                from: `SUPPLIER:${matchedSupplier.code}`,
-                to: `RECEIVING:${rs.lotNo}`,
-                stage: 'SUPPLIER_TO_RM',
-                kg: round3(Number(rs.billedKg)),
-            })
-        }
-    } else if (matchedReceiving) {
-        startRmLots = [matchedReceiving.lotNo]
-        for (const rs of allRecvSuppliers.filter(
-            (r) => r.lotNo === matchedReceiving.lotNo,
-        )) {
-            const sup = supplierByCode.get(rs.supplierCode)
-            if (sup) {
-                builder.addNode({
-                    id: `SUPPLIER:${sup.code}`,
-                    stage: 'SUPPLIER',
-                    code: sup.code,
-                    label: sup.name,
-                    timestamp: null,
-                    status: sup.status,
-                    meta: { province: sup.province },
-                })
-                builder.addEdge({
-                    from: `SUPPLIER:${sup.code}`,
-                    to: `RECEIVING:${matchedReceiving.lotNo}`,
-                    stage: 'SUPPLIER_TO_RM',
-                    kg: round3(Number(rs.billedKg)),
-                })
-            }
-        }
-    } else if (upper.startsWith('RQ-')) {
-        const req = reqByNo.get(key)
         if (!req) {
             throw new DomainError(
                 404,
@@ -1070,8 +1091,12 @@ export async function traceForward(
             label: `Requisition ${req.requisitionNo}`,
             timestamp: toIso(req.neededAt),
             kg: round3(Number(req.kg)),
+            meta: { rawMaterialSku: req.rawMaterialSku },
         })
-        for (const b of allBatches.filter(
+        const rawBatches = await prisma.batch.findMany({
+            where: { requisitionNo: req.requisitionNo },
+        })
+        for (const b of rawBatches.filter(
             (bt) => bt.requisitionNo === req.requisitionNo,
         )) {
             startBatches.push(b.batchNo)
@@ -1079,18 +1104,25 @@ export async function traceForward(
                 from: `REQUISITION:${req.requisitionNo}`,
                 to: `BATCH:${b.batchNo}`,
                 stage: 'RQ_TO_BT',
+                at: toIso(b.startedAt ?? b.batchDate),
             })
         }
     } else if (upper.startsWith('BT-') || upper.startsWith('FG-')) {
         const bNo = batchFromFgLot(key)
-        if (!batchByNo.has(bNo)) {
+        const batch = await prisma.batch.findUnique({
+            where: { batchNo: bNo },
+        })
+        if (!batch) {
             throw new DomainError(404, 'NOT_FOUND', `Batch ${bNo} not found`, {
                 key,
             })
         }
-        startBatches = [bNo]
+        startBatches = [batch.batchNo]
     } else if (upper.startsWith('CL-')) {
-        if (!clByNo.has(key)) {
+        const cl = await prisma.consolidation.findUnique({
+            where: { clLotNo: key },
+        })
+        if (!cl) {
             throw new DomainError(
                 404,
                 'NOT_FOUND',
@@ -1098,9 +1130,12 @@ export async function traceForward(
                 { key },
             )
         }
-        startCls = [key]
+        startCls = [cl.clLotNo]
     } else if (upper.startsWith('CK-')) {
-        if (!ckByNo.has(key)) {
+        const ck = await prisma.cracklingLot.findUnique({
+            where: { ckLotNo: key },
+        })
+        if (!ck) {
             throw new DomainError(
                 404,
                 'NOT_FOUND',
@@ -1108,80 +1143,278 @@ export async function traceForward(
                 { key },
             )
         }
-        startCks = [key]
+        startCks = [ck.ckLotNo]
     } else {
-        throw new DomainError(
-            404,
-            'NOT_FOUND',
-            `No supplier or lot found matching ${key}`,
-            { key },
-        )
-    }
-
-    startRmLots = Array.from(new Set(startRmLots))
-    const rmLotSet = new Set(startRmLots)
-    for (const lotNo of startRmLots) {
-        const rm = receivingByLot.get(lotNo)
-        if (!rm) continue
-        builder.addNode({
-            id: `RECEIVING:${rm.lotNo}`,
-            stage: 'RECEIVING',
-            code: rm.lotNo,
-            label: `${rm.receivingNo} (${rm.lotNo})`,
-            timestamp: toIso(rm.receivedAt),
-            kg: round3(Number(rm.netKg)),
-            meta: {
-                receivingNo: rm.receivingNo,
-                rawMaterialSku: rm.rawMaterialSku,
-                remainingKg: round3(Number(rm.remainingKg)),
-            },
+        const matchedSupplier = await prisma.supplier.findUnique({
+            where: { code: key },
         })
-    }
-
-    // RM -> RequisitionIssue -> Requisition -> Batch
-    const matchedIssues = allIssues.filter((i) => rmLotSet.has(i.lotNo))
-    const reqNos = new Set(matchedIssues.map((i) => i.requisitionNo))
-    for (const iss of matchedIssues) {
-        const req = reqByNo.get(iss.requisitionNo)
-        if (req) {
+        if (matchedSupplier) {
             builder.addNode({
-                id: `REQUISITION:${req.requisitionNo}`,
-                stage: 'REQUISITION',
-                code: req.requisitionNo,
-                label: `Requisition ${req.requisitionNo}`,
-                timestamp: toIso(req.neededAt),
-                kg: round3(Number(req.kg)),
-                meta: { rawMaterialSku: req.rawMaterialSku },
+                id: `SUPPLIER:${matchedSupplier.code}`,
+                stage: 'SUPPLIER',
+                code: matchedSupplier.code,
+                label: matchedSupplier.name,
+                timestamp: null,
+                status: matchedSupplier.status,
+                meta: { province: matchedSupplier.province },
             })
-            builder.addEdge({
-                from: `RECEIVING:${iss.lotNo}`,
-                to: `REQUISITION:${req.requisitionNo}`,
-                stage: 'RM_TO_RQ',
-                kg: round3(Number(iss.kg)),
-                at: toIso(iss.issuedAt),
+            const rawSupRms = await prisma.receivingSupplier.findMany({
+                where: { supplierCode: matchedSupplier.code },
             })
+            const supRms = rawSupRms.filter(
+                (rs) => rs.supplierCode === matchedSupplier.code,
+            )
+            for (const rs of supRms) {
+                startRmLots.push(rs.lotNo)
+                builder.addEdge({
+                    from: `SUPPLIER:${matchedSupplier.code}`,
+                    to: `RECEIVING:${rs.lotNo}`,
+                    stage: 'SUPPLIER_TO_RM',
+                    kg: round3(Number(rs.billedKg)),
+                })
+            }
+        } else {
+            const directRm = await prisma.receiving.findUnique({
+                where: { lotNo: key },
+            })
+            const matchedRms = directRm
+                ? [directRm]
+                : (
+                      await prisma.receiving.findMany({
+                          where: { receivingNo: key },
+                          take: 50,
+                      })
+                  ).filter((r) => r.receivingNo === key)
+
+            if (matchedRms.length === 0) {
+                throw new DomainError(
+                    404,
+                    'NOT_FOUND',
+                    `No supplier or lot found matching ${key}`,
+                    { key },
+                )
+            }
+
+            seededReceivings = matchedRms
+            startRmLots = matchedRms.map((r) => r.lotNo)
+            const lotSet = new Set(startRmLots)
+            const rawRecvSups = await prisma.receivingSupplier.findMany({
+                where: { lotNo: { in: startRmLots } },
+            })
+            const recvSups = rawRecvSups.filter((rs) => lotSet.has(rs.lotNo))
+            const supCodes = uniqueStrings(recvSups.map((rs) => rs.supplierCode))
+            const supSet = new Set(supCodes)
+            const rawSuppliers =
+                supCodes.length > 0
+                    ? await prisma.supplier.findMany({
+                          where: { code: { in: supCodes } },
+                      })
+                    : []
+            const supByCode = new Map(
+                rawSuppliers
+                    .filter((s) => supSet.has(s.code))
+                    .map((s) => [s.code, s]),
+            )
+
+            for (const rs of recvSups) {
+                const sup = supByCode.get(rs.supplierCode)
+                if (sup) {
+                    builder.addNode({
+                        id: `SUPPLIER:${sup.code}`,
+                        stage: 'SUPPLIER',
+                        code: sup.code,
+                        label: sup.name,
+                        timestamp: null,
+                        status: sup.status,
+                        meta: { province: sup.province },
+                    })
+                    builder.addEdge({
+                        from: `SUPPLIER:${sup.code}`,
+                        to: `RECEIVING:${rs.lotNo}`,
+                        stage: 'SUPPLIER_TO_RM',
+                        kg: round3(Number(rs.billedKg)),
+                    })
+                }
+            }
         }
     }
 
-    for (const b of allBatches.filter((bt) => reqNos.has(bt.requisitionNo))) {
-        startBatches.push(b.batchNo)
-        builder.addEdge({
-            from: `REQUISITION:${b.requisitionNo}`,
-            to: `BATCH:${b.batchNo}`,
-            stage: 'RQ_TO_BT',
-            at: toIso(b.startedAt ?? b.batchDate),
+    // 1. Receivings -> RequisitionIssues -> Requisitions -> Batches
+    startRmLots = uniqueStrings(startRmLots)
+    if (startRmLots.length > 0) {
+        const rmLotSet = new Set(startRmLots)
+        const receivings =
+            seededReceivings.length > 0
+                ? seededReceivings
+                : (
+                      await prisma.receiving.findMany({
+                          where: { lotNo: { in: startRmLots } },
+                      })
+                  ).filter((r) => rmLotSet.has(r.lotNo))
+
+        for (const rm of receivings) {
+            builder.addNode({
+                id: `RECEIVING:${rm.lotNo}`,
+                stage: 'RECEIVING',
+                code: rm.lotNo,
+                label: `${rm.receivingNo} (${rm.lotNo})`,
+                timestamp: toIso(rm.receivedAt),
+                kg: round3(Number(rm.netKg)),
+                meta: {
+                    receivingNo: rm.receivingNo,
+                    rawMaterialSku: rm.rawMaterialSku,
+                    remainingKg: round3(Number(rm.remainingKg)),
+                },
+            })
+        }
+
+        const rawIssues = await prisma.requisitionIssue.findMany({
+            where: { lotNo: { in: startRmLots } },
         })
+        const matchedIssues = rawIssues.filter((i) => rmLotSet.has(i.lotNo))
+        const reqNos = uniqueStrings(matchedIssues.map((i) => i.requisitionNo))
+        const reqSet = new Set(reqNos)
+
+        if (reqNos.length > 0) {
+            const [rawReqs, rawBatches] = await Promise.all([
+                prisma.requisition.findMany({
+                    where: { requisitionNo: { in: reqNos } },
+                }),
+                prisma.batch.findMany({
+                    where: { requisitionNo: { in: reqNos } },
+                }),
+            ])
+            const reqByNo = new Map(
+                rawReqs
+                    .filter((r) => reqSet.has(r.requisitionNo))
+                    .map((r) => [r.requisitionNo, r]),
+            )
+
+            for (const iss of matchedIssues) {
+                const req = reqByNo.get(iss.requisitionNo)
+                if (req) {
+                    builder.addNode({
+                        id: `REQUISITION:${req.requisitionNo}`,
+                        stage: 'REQUISITION',
+                        code: req.requisitionNo,
+                        label: `Requisition ${req.requisitionNo}`,
+                        timestamp: toIso(req.neededAt),
+                        kg: round3(Number(req.kg)),
+                        meta: { rawMaterialSku: req.rawMaterialSku },
+                    })
+                    builder.addEdge({
+                        from: `RECEIVING:${iss.lotNo}`,
+                        to: `REQUISITION:${req.requisitionNo}`,
+                        stage: 'RM_TO_RQ',
+                        kg: round3(Number(iss.kg)),
+                        at: toIso(iss.issuedAt),
+                    })
+                }
+            }
+
+            for (const b of rawBatches.filter((bt) =>
+                reqSet.has(bt.requisitionNo),
+            )) {
+                startBatches.push(b.batchNo)
+                builder.addEdge({
+                    from: `REQUISITION:${b.requisitionNo}`,
+                    to: `BATCH:${b.batchNo}`,
+                    stage: 'RQ_TO_BT',
+                    at: toIso(b.startedAt ?? b.batchDate),
+                })
+            }
+        }
     }
 
-    // Batch -> FinishGood -> TankPutAway -> ConsolidationSources -> Consolidations & Crackling
-    startBatches = Array.from(new Set(startBatches))
+    // 2. Batches -> FinishGoods, TankPutAways, ConsolidationSources, CracklingSources
+    startBatches = uniqueStrings(startBatches)
+    const fgLots = startBatches.map(fgLotFromBatch)
     const batchSet = new Set(startBatches)
-    const fgLotSet = new Set(startBatches.map(fgLotFromBatch))
+    const fgLotSet = new Set(fgLots)
 
-    for (const batchNo of startBatches) {
-        const b = batchByNo.get(batchNo)
-        if (!b) continue
-        const fg = fgByBatch.get(batchNo)
+    let batches: Awaited<ReturnType<typeof prisma.batch.findMany>> = []
+    let finishGoods: Awaited<ReturnType<typeof prisma.finishGood.findMany>> = []
+    let tankPutAways: Awaited<ReturnType<typeof prisma.tankPutAway.findMany>> = []
+    let clSources: Awaited<
+        ReturnType<typeof prisma.consolidationSource.findMany>
+    > = []
+    let ckSources: Awaited<ReturnType<typeof prisma.cracklingSource.findMany>> =
+        []
+
+    if (startBatches.length > 0) {
+        const [rawBatches, rawFgs, rawTpas, rawClSources, rawCkSources] =
+            await Promise.all([
+                prisma.batch.findMany({
+                    where: { batchNo: { in: startBatches } },
+                }),
+                prisma.finishGood.findMany({
+                    where: { batchNo: { in: startBatches } },
+                }),
+                prisma.tankPutAway.findMany({
+                    where: { lotNo: { in: fgLots } },
+                }),
+                prisma.consolidationSource.findMany({
+                    where: { lotNo: { in: fgLots } },
+                }),
+                prisma.cracklingSource.findMany({
+                    where: { batchNo: { in: startBatches } },
+                }),
+            ])
+
+        batches = rawBatches.filter((b) => batchSet.has(b.batchNo))
+        finishGoods = rawFgs.filter((f) => batchSet.has(f.batchNo))
+        tankPutAways = rawTpas.filter((t) => fgLotSet.has(t.lotNo))
+        clSources = rawClSources.filter((s) => fgLotSet.has(s.lotNo))
+        ckSources = rawCkSources.filter((s) => batchSet.has(s.batchNo))
+
+        for (const cs of clSources) {
+            startCls.push(cs.clLotNo)
+        }
+        for (const cks of ckSources) {
+            startCks.push(cks.ckLotNo)
+        }
+    }
+
+    startCls = uniqueStrings(startCls)
+    startCks = uniqueStrings(startCks)
+    const clSet = new Set(startCls)
+    const ckSet = new Set(startCks)
+
+    // 3. Targeted QA + Consolidations + Packaging + CracklingLots
+    const qaTargetLots = uniqueStrings([...fgLots, ...startCls, ...startCks])
+    const qaLotSet = new Set(qaTargetLots)
+
+    const [rawCls, rawPackages, rawCks, rawQa] = await Promise.all([
+        startCls.length > 0
+            ? prisma.consolidation.findMany({
+                  where: { clLotNo: { in: startCls } },
+              })
+            : Promise.resolve([]),
+        startCls.length > 0
+            ? prisma.packaging.findMany({
+                  where: { clLotNo: { in: startCls } },
+              })
+            : Promise.resolve([]),
+        startCks.length > 0
+            ? prisma.cracklingLot.findMany({
+                  where: { ckLotNo: { in: startCks } },
+              })
+            : Promise.resolve([]),
+        qaTargetLots.length > 0
+            ? prisma.qaInspection.findMany({
+                  where: { lotNo: { in: qaTargetLots } },
+              })
+            : Promise.resolve([]),
+    ])
+
+    const qaByLot = buildLatestQaSummaryMap(
+        rawQa.filter((q) => qaLotSet.has(q.lotNo)),
+    )
+    const fgByBatch = new Map(finishGoods.map((f) => [f.batchNo, f]))
+    const tpaByLot = new Map(tankPutAways.map((t) => [t.lotNo, t]))
+
+    for (const b of batches) {
+        const fg = fgByBatch.get(b.batchNo)
         builder.addNode({
             id: `BATCH:${b.batchNo}`,
             stage: 'BATCH',
@@ -1197,7 +1430,7 @@ export async function traceForward(
             },
         })
 
-        const fgLot = fgLotFromBatch(batchNo)
+        const fgLot = fgLotFromBatch(b.batchNo)
         const tpa = tpaByLot.get(fgLot)
         if (fg || tpa) {
             const fgQa = qaByLot.get(fgLot)
@@ -1223,8 +1456,7 @@ export async function traceForward(
         }
     }
 
-    for (const cs of allClSources.filter((s) => fgLotSet.has(s.lotNo))) {
-        startCls.push(cs.clLotNo)
+    for (const cs of clSources) {
         builder.addEdge({
             from: `FINISH_GOOD:${cs.lotNo}`,
             to: `CONSOLIDATION:${cs.clLotNo}`,
@@ -1233,8 +1465,7 @@ export async function traceForward(
         })
     }
 
-    for (const cks of allCkSources.filter((s) => batchSet.has(s.batchNo))) {
-        startCks.push(cks.ckLotNo)
+    for (const cks of ckSources) {
         builder.addEdge({
             from: `BATCH:${cks.batchNo}`,
             to: `CRACKLING:${cks.ckLotNo}`,
@@ -1243,13 +1474,8 @@ export async function traceForward(
         })
     }
 
-    // Consolidations -> Packaging -> DeliveryItems -> Deliveries
-    startCls = Array.from(new Set(startCls))
-    const clSet = new Set(startCls)
-    for (const clLotNo of startCls) {
-        const cl = clByNo.get(clLotNo)
-        if (!cl) continue
-        const qa = qaByLot.get(clLotNo)
+    for (const cl of rawCls.filter((c) => clSet.has(c.clLotNo))) {
+        const qa = qaByLot.get(cl.clLotNo)
         builder.addNode({
             id: `CONSOLIDATION:${cl.clLotNo}`,
             stage: 'CONSOLIDATION',
@@ -1266,8 +1492,11 @@ export async function traceForward(
         })
     }
 
-    const matchedPackages = allPackaging.filter((p) => clSet.has(p.clLotNo))
-    const pkgSet = new Set(matchedPackages.map((p) => p.packageNo))
+    const matchedPackages = rawPackages.filter((p) => clSet.has(p.clLotNo))
+    const pkgByNo = new Map(matchedPackages.map((p) => [p.packageNo, p]))
+    const pkgIds = uniqueStrings(matchedPackages.map((p) => p.packageNo))
+    const pkgSet = new Set(pkgIds)
+
     for (const p of matchedPackages) {
         builder.addNode({
             id: `PACKAGING:${p.packageNo}`,
@@ -1291,13 +1520,8 @@ export async function traceForward(
         })
     }
 
-    // Crackling -> DeliveryItems -> Deliveries
-    startCks = Array.from(new Set(startCks))
-    const ckSet = new Set(startCks)
-    for (const ckLotNo of startCks) {
-        const ck = ckByNo.get(ckLotNo)
-        if (!ck) continue
-        const qa = qaByLot.get(ckLotNo)
+    for (const ck of rawCks.filter((c) => ckSet.has(c.ckLotNo))) {
+        const qa = qaByLot.get(ck.ckLotNo)
         builder.addNode({
             id: `CRACKLING:${ck.ckLotNo}`,
             stage: 'CRACKLING',
@@ -1313,88 +1537,148 @@ export async function traceForward(
         })
     }
 
-    const matchedDeliveryItems = allDeliveryItems.filter(
+    // 4. Packaging & Crackling -> DeliveryItems -> Deliveries -> SalesOrders & Customers
+    const deliveryItemConditions: Array<
+        { packageNo: { in: string[] } } | { ckLotNo: { in: string[] } }
+    > = []
+    if (pkgIds.length > 0) {
+        deliveryItemConditions.push({ packageNo: { in: pkgIds } })
+    }
+    if (startCks.length > 0) {
+        deliveryItemConditions.push({ ckLotNo: { in: startCks } })
+    }
+
+    const rawDeliveryItems =
+        deliveryItemConditions.length > 0
+            ? await prisma.deliveryItem.findMany({
+                  where: { OR: deliveryItemConditions },
+              })
+            : []
+
+    const matchedDeliveryItems = rawDeliveryItems.filter(
         (di) =>
             (di.packageNo && pkgSet.has(di.packageNo)) ||
             (di.ckLotNo && ckSet.has(di.ckLotNo)),
     )
 
-    for (const di of matchedDeliveryItems) {
-        const dn = dnByNo.get(di.deliveryNo)
-        if (!dn) continue
-        builder.addNode({
-            id: `DELIVERY:${dn.deliveryNo}`,
-            stage: 'DELIVERY',
-            code: dn.deliveryNo,
-            label: `Delivery ${dn.deliveryNo}`,
-            timestamp: toIso(dn.dispatchedAt ?? dn.deliveryDate),
-            kg: round3(Number(di.kg)),
-            meta: {
-                soNumber: dn.soNumber,
-                vehicleNo: dn.vehicleNo,
-            },
+    const deliveryIds = uniqueStrings(
+        matchedDeliveryItems.map((di) => di.deliveryNo),
+    )
+    const deliverySet = new Set(deliveryIds)
+
+    if (deliveryIds.length > 0) {
+        const rawDeliveries = await prisma.delivery.findMany({
+            where: { deliveryNo: { in: deliveryIds } },
         })
+        const deliveries = rawDeliveries.filter((d) =>
+            deliverySet.has(d.deliveryNo),
+        )
+        const dnByNo = new Map(deliveries.map((d) => [d.deliveryNo, d]))
 
-        if (di.packageNo && pkgSet.has(di.packageNo)) {
-            const pkg = pkgByNo.get(di.packageNo)
-            builder.addEdge({
-                from: `PACKAGING:${di.packageNo}`,
-                to: `DELIVERY:${dn.deliveryNo}`,
-                stage: 'PK_TO_DN',
-                kg: round3(Number(di.kg)),
-                at: toIso(pkg?.packagedAt),
-            })
-        }
-        if (di.ckLotNo && ckSet.has(di.ckLotNo)) {
-            builder.addEdge({
-                from: `CRACKLING:${di.ckLotNo}`,
-                to: `DELIVERY:${dn.deliveryNo}`,
-                stage: 'CK_TO_DN',
-                kg: round3(Number(di.kg)),
-            })
-        }
+        const soNumbers = uniqueStrings(deliveries.map((d) => d.soNumber))
+        const customerCodes = uniqueStrings(
+            deliveries.map((d) => d.customerCode),
+        )
+        const [rawSos, rawCustomers] = await Promise.all([
+            soNumbers.length > 0
+                ? prisma.salesOrder.findMany({
+                      where: { soNumber: { in: soNumbers } },
+                  })
+                : Promise.resolve([]),
+            customerCodes.length > 0
+                ? prisma.customer.findMany({
+                      where: { code: { in: customerCodes } },
+                  })
+                : Promise.resolve([]),
+        ])
+        const soSet = new Set(soNumbers)
+        const custSet = new Set(customerCodes)
+        const soByNo = new Map(
+            rawSos.filter((s) => soSet.has(s.soNumber)).map((s) => [s.soNumber, s]),
+        )
+        const custByCode = new Map(
+            rawCustomers
+                .filter((c) => custSet.has(c.code))
+                .map((c) => [c.code, c]),
+        )
 
-        if (dn.soNumber) {
-            const so = soByNo.get(dn.soNumber)
-            if (so) {
-                builder.addNode({
-                    id: `SALES_ORDER:${so.soNumber}`,
-                    stage: 'SALES_ORDER',
-                    code: so.soNumber,
-                    label: `Sales Order ${so.soNumber}`,
-                    timestamp: toIso(so.orderDate),
-                    status: so.status,
-                    meta: {
-                        customerCode: so.customerCode,
-                        customerPoRef: so.customerPoRef,
-                    },
-                })
+        for (const di of matchedDeliveryItems) {
+            const dn = dnByNo.get(di.deliveryNo)
+            if (!dn) continue
+            builder.addNode({
+                id: `DELIVERY:${dn.deliveryNo}`,
+                stage: 'DELIVERY',
+                code: dn.deliveryNo,
+                label: `Delivery ${dn.deliveryNo}`,
+                timestamp: toIso(dn.dispatchedAt ?? dn.deliveryDate),
+                kg: round3(Number(di.kg)),
+                meta: {
+                    soNumber: dn.soNumber,
+                    vehicleNo: dn.vehicleNo,
+                },
+            })
+
+            if (di.packageNo && pkgSet.has(di.packageNo)) {
+                const pkg = pkgByNo.get(di.packageNo)
                 builder.addEdge({
-                    from: `DELIVERY:${dn.deliveryNo}`,
-                    to: `SALES_ORDER:${so.soNumber}`,
-                    stage: 'DN_TO_SO',
+                    from: `PACKAGING:${di.packageNo}`,
+                    to: `DELIVERY:${dn.deliveryNo}`,
+                    stage: 'PK_TO_DN',
+                    kg: round3(Number(di.kg)),
+                    at: toIso(pkg?.packagedAt),
+                })
+            }
+            if (di.ckLotNo && ckSet.has(di.ckLotNo)) {
+                builder.addEdge({
+                    from: `CRACKLING:${di.ckLotNo}`,
+                    to: `DELIVERY:${dn.deliveryNo}`,
+                    stage: 'CK_TO_DN',
                     kg: round3(Number(di.kg)),
                 })
             }
-        }
 
-        const cust = custByCode.get(dn.customerCode)
-        if (cust) {
-            builder.addNode({
-                id: `CUSTOMER:${cust.code}`,
-                stage: 'CUSTOMER',
-                code: cust.code,
-                label: cust.name,
-                timestamp: toIso(dn.dispatchedAt ?? dn.deliveryDate),
-                status: cust.status,
-            })
-            builder.addEdge({
-                from: `DELIVERY:${dn.deliveryNo}`,
-                to: `CUSTOMER:${cust.code}`,
-                stage: 'DN_TO_CUSTOMER',
-                kg: round3(Number(di.kg)),
-                at: toIso(dn.dispatchedAt ?? dn.deliveryDate),
-            })
+            if (dn.soNumber) {
+                const so = soByNo.get(dn.soNumber)
+                if (so) {
+                    builder.addNode({
+                        id: `SALES_ORDER:${so.soNumber}`,
+                        stage: 'SALES_ORDER',
+                        code: so.soNumber,
+                        label: `Sales Order ${so.soNumber}`,
+                        timestamp: toIso(so.orderDate),
+                        status: so.status,
+                        meta: {
+                            customerCode: so.customerCode,
+                            customerPoRef: so.customerPoRef,
+                        },
+                    })
+                    builder.addEdge({
+                        from: `DELIVERY:${dn.deliveryNo}`,
+                        to: `SALES_ORDER:${so.soNumber}`,
+                        stage: 'DN_TO_SO',
+                        kg: round3(Number(di.kg)),
+                    })
+                }
+            }
+
+            const cust = custByCode.get(dn.customerCode)
+            if (cust) {
+                builder.addNode({
+                    id: `CUSTOMER:${cust.code}`,
+                    stage: 'CUSTOMER',
+                    code: cust.code,
+                    label: cust.name,
+                    timestamp: toIso(dn.dispatchedAt ?? dn.deliveryDate),
+                    status: cust.status,
+                })
+                builder.addEdge({
+                    from: `DELIVERY:${dn.deliveryNo}`,
+                    to: `CUSTOMER:${cust.code}`,
+                    stage: 'DN_TO_CUSTOMER',
+                    kg: round3(Number(di.kg)),
+                    at: toIso(dn.dispatchedAt ?? dn.deliveryDate),
+                })
+            }
         }
     }
 
@@ -1411,8 +1695,11 @@ export async function traceForward(
     return builder.build('FORWARD', key, options.role)
 }
 
+const SEARCH_TAKE_PER_MODEL = 15
+
 /**
- * Searches across traceability entities (`DN-`, `SO-`, `CL-`, `BT-`, `RM-`, `PK-`, `CK-`, `TH-`).
+ * Searches across traceability entities (`DN-`, `SO-`, `CL-`, `BT-`, `RM-`, `PK-`, `CK-`, `TH-`)
+ * using pushed-down `where` filters and `take` limits.
  * Strictly limits matches to `Supplier`, `Receiving`, `SalesOrder`, and `Customer` for `PURCHASE`.
  */
 export async function searchTraceability(
@@ -1439,10 +1726,43 @@ export async function searchTraceability(
     const matches: TraceSearchMatch[] = []
 
     const [suppliers, receivings, salesOrders, customers] = await Promise.all([
-        prisma.supplier.findMany(),
-        prisma.receiving.findMany(),
-        prisma.salesOrder.findMany(),
-        prisma.customer.findMany(),
+        prisma.supplier.findMany({
+            where: {
+                OR: [
+                    { code: { contains: query } },
+                    { name: { contains: query } },
+                    { aliases: { contains: query } },
+                ],
+            },
+            take: SEARCH_TAKE_PER_MODEL,
+        }),
+        prisma.receiving.findMany({
+            where: {
+                OR: [
+                    { lotNo: { contains: query } },
+                    { receivingNo: { contains: query } },
+                ],
+            },
+            take: SEARCH_TAKE_PER_MODEL,
+        }),
+        prisma.salesOrder.findMany({
+            where: {
+                OR: [
+                    { soNumber: { contains: query } },
+                    { customerPoRef: { contains: query } },
+                ],
+            },
+            take: SEARCH_TAKE_PER_MODEL,
+        }),
+        prisma.customer.findMany({
+            where: {
+                OR: [
+                    { code: { contains: query } },
+                    { name: { contains: query } },
+                ],
+            },
+            take: SEARCH_TAKE_PER_MODEL,
+        }),
     ])
 
     for (const s of suppliers) {
@@ -1518,12 +1838,35 @@ export async function searchTraceability(
             batches,
             requisitions,
         ] = await Promise.all([
-            prisma.delivery.findMany(),
-            prisma.packaging.findMany(),
-            prisma.consolidation.findMany(),
-            prisma.cracklingLot.findMany(),
-            prisma.batch.findMany(),
-            prisma.requisition.findMany(),
+            prisma.delivery.findMany({
+                where: { deliveryNo: { contains: query } },
+                take: SEARCH_TAKE_PER_MODEL,
+            }),
+            prisma.packaging.findMany({
+                where: {
+                    OR: [
+                        { packageNo: { contains: query } },
+                        { containerNo: { contains: query } },
+                    ],
+                },
+                take: SEARCH_TAKE_PER_MODEL,
+            }),
+            prisma.consolidation.findMany({
+                where: { clLotNo: { contains: query } },
+                take: SEARCH_TAKE_PER_MODEL,
+            }),
+            prisma.cracklingLot.findMany({
+                where: { ckLotNo: { contains: query } },
+                take: SEARCH_TAKE_PER_MODEL,
+            }),
+            prisma.batch.findMany({
+                where: { batchNo: { contains: query } },
+                take: SEARCH_TAKE_PER_MODEL,
+            }),
+            prisma.requisition.findMany({
+                where: { requisitionNo: { contains: query } },
+                take: SEARCH_TAKE_PER_MODEL,
+            }),
         ])
 
         for (const d of deliveries) {

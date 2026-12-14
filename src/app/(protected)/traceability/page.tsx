@@ -6,6 +6,7 @@ import {
     useContext,
     useEffect,
     useMemo,
+    useRef,
     useState,
     type FormEvent,
     type ReactNode,
@@ -238,6 +239,7 @@ function TraceabilityExplorerInner() {
     const [replaying, setReplaying] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [notice, setNotice] = useState<string | null>(null)
+    const lastAutoTracedRef = useRef<string | null>(null)
 
     const isSuperAdmin = session?.role === 'SUPER_ADMIN'
     const isPurchase = session?.role === 'PURCHASE'
@@ -327,13 +329,15 @@ function TraceabilityExplorerInner() {
     )
 
     useEffect(() => {
-        if (!initialQuery.trim()) {
+        const trimmed = initialQuery.trim()
+        if (!trimmed || lastAutoTracedRef.current === trimmed) {
             return
         }
-        setQuery(initialQuery)
-        const inferred = inferDirection(initialQuery)
+        lastAutoTracedRef.current = trimmed
+        setQuery(trimmed)
+        const inferred = inferDirection(trimmed)
         setDirection(inferred)
-        void runTrace(initialQuery, inferred)
+        void runTrace(trimmed, inferred)
     }, [initialQuery, runTrace])
 
     const handleSubmit = async (e: FormEvent) => {
@@ -342,13 +346,13 @@ function TraceabilityExplorerInner() {
         if (!trimmed) {
             return
         }
+        const inferredDir = inferDirection(trimmed)
+        setDirection(inferredDir)
+        lastAutoTracedRef.current = trimmed
         router.replace(`/traceability?q=${encodeURIComponent(trimmed)}`)
-        const upper = trimmed.toUpperCase()
-        if (
-            /^(DN|PK|CL|CK|SO|BT|RM|RQ|TH)-/i.test(upper)
-        ) {
-            await runTrace(trimmed, direction)
-            await runSearch(trimmed)
+
+        if (/^(DN|PK|CL|CK|SO|BT|RM|RQ|TH)-/i.test(trimmed)) {
+            await runTrace(trimmed, inferredDir)
         } else {
             await runSearch(trimmed)
         }

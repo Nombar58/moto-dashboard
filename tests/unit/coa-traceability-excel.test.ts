@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import path from 'node:path'
 import ExcelJS from 'exceljs'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, cleanup } from '@testing-library/react'
 import React from 'react'
 
 const {
@@ -795,6 +795,191 @@ describe('Traceability Graph Engine & PURCHASE Role Scoping', () => {
         )
         expect(purchaseSearch.matches).toEqual([])
     })
+
+    it('does NOT emit Cartesian RM_TO_SO_LINK edges between disconnected RM lots and Sales Orders in PURCHASE projection', async () => {
+        // Extend mock dataset: same supplier TH-MCY has RM-A (-> SO-A), RM-B (-> SO-B), and RM-OPEN (undelivered)
+        const receivings = [
+            {
+                lotNo: 'RM-260401-01',
+                receivingNo: 'RCV-1',
+                receivedAt: new Date('2026-04-01T00:00:00.000Z'),
+                rawMaterialSku: 'BEEF-FAT',
+                vehicleNo: null,
+                grossKg: 1000,
+                tareKg: 0,
+                netKg: 1000,
+                remainingKg: 0,
+                note: null,
+            },
+            {
+                lotNo: 'RM-260402-01',
+                receivingNo: 'RCV-2',
+                receivedAt: new Date('2026-04-02T00:00:00.000Z'),
+                rawMaterialSku: 'BEEF-FAT',
+                vehicleNo: null,
+                grossKg: 1000,
+                tareKg: 0,
+                netKg: 1000,
+                remainingKg: 0,
+                note: null,
+            },
+            {
+                lotNo: 'RM-260403-01',
+                receivingNo: 'RCV-3',
+                receivedAt: new Date('2026-04-03T00:00:00.000Z'),
+                rawMaterialSku: 'BEEF-FAT',
+                vehicleNo: null,
+                grossKg: 500,
+                tareKg: 0,
+                netKg: 500,
+                remainingKg: 500,
+                note: null,
+            },
+        ]
+        mockPrisma.receiving.findMany.mockResolvedValue(receivings)
+        mockPrisma.receivingSupplier.findMany.mockResolvedValue([
+            { id: 1, lotNo: 'RM-260401-01', supplierCode: 'TH-MCY', billedKg: 1000, unitPrice: 18 },
+            { id: 2, lotNo: 'RM-260402-01', supplierCode: 'TH-MCY', billedKg: 1000, unitPrice: 18 },
+            { id: 3, lotNo: 'RM-260403-01', supplierCode: 'TH-MCY', billedKg: 500, unitPrice: 18 },
+        ])
+        mockPrisma.requisition.findMany.mockResolvedValue([
+            { requisitionNo: 'RQ-1', requestedAt: new Date('2026-05-01T00:00:00Z'), neededAt: new Date('2026-05-01T01:00:00Z'), rawMaterialSku: 'BEEF-FAT', kg: 1000, note: null },
+            { requisitionNo: 'RQ-2', requestedAt: new Date('2026-05-02T00:00:00Z'), neededAt: new Date('2026-05-02T01:00:00Z'), rawMaterialSku: 'BEEF-FAT', kg: 1000, note: null },
+        ])
+        mockPrisma.requisitionIssue.findMany.mockResolvedValue([
+            { id: 1, requisitionNo: 'RQ-1', round: 1, issuedAt: new Date('2026-05-01T01:00:00Z'), lotNo: 'RM-260401-01', cabinetCode: 'CS-001', kg: 1000 },
+            { id: 2, requisitionNo: 'RQ-2', round: 1, issuedAt: new Date('2026-05-02T01:00:00Z'), lotNo: 'RM-260402-01', cabinetCode: 'CS-001', kg: 1000 },
+        ])
+        mockPrisma.batch.findMany.mockResolvedValue([
+            { batchNo: 'BT-1', batchDate: new Date('2026-05-01T02:00:00Z'), batchType: 'NORMAL', requisitionNo: 'RQ-1', source: 'HISTORICAL', initialOilKg: 0, isBackdated: false },
+            { batchNo: 'BT-2', batchDate: new Date('2026-05-02T02:00:00Z'), batchType: 'NORMAL', requisitionNo: 'RQ-2', source: 'HISTORICAL', initialOilKg: 0, isBackdated: false },
+        ])
+        mockPrisma.finishGood.findMany.mockResolvedValue([
+            { batchNo: 'BT-1', startedAt: new Date('2026-05-01T02:00:00Z'), endedAt: new Date('2026-05-01T04:00:00Z'), oilKg: 700, cracklingKg: 200 },
+            { batchNo: 'BT-2', startedAt: new Date('2026-05-02T02:00:00Z'), endedAt: new Date('2026-05-02T04:00:00Z'), oilKg: 700, cracklingKg: 200 },
+        ])
+        mockPrisma.tankPutAway.findMany.mockResolvedValue([
+            { lotNo: 'FG-BT-1', at: new Date('2026-05-01T04:30:00Z'), tankCode: 'TANK-04', kg: 700 },
+            { lotNo: 'FG-BT-2', at: new Date('2026-05-02T04:30:00Z'), tankCode: 'TANK-04', kg: 700 },
+        ])
+        mockPrisma.consolidationSource.findMany.mockResolvedValue([
+            { id: 1, clLotNo: 'CL-1', lotNo: 'FG-BT-1', tankCode: 'TANK-04', kg: 700 },
+            { id: 2, clLotNo: 'CL-2', lotNo: 'FG-BT-2', tankCode: 'TANK-04', kg: 700 },
+        ])
+        mockPrisma.consolidation.findMany.mockResolvedValue([
+            { clLotNo: 'CL-1', consolidatedAt: new Date('2026-05-01T05:00:00Z'), destTankCode: 'TANK-04', outputKg: 700, remainingKg: 0 },
+            { clLotNo: 'CL-2', consolidatedAt: new Date('2026-05-02T05:00:00Z'), destTankCode: 'TANK-04', outputKg: 700, remainingKg: 0 },
+        ])
+        mockPrisma.cracklingSource.findMany.mockResolvedValue([])
+        mockPrisma.cracklingLot.findMany.mockResolvedValue([])
+        mockPrisma.packaging.findMany.mockResolvedValue([
+            { packageNo: 'PK-1', packagedAt: new Date('2026-05-01T06:00:00Z'), clLotNo: 'CL-1', tankCode: 'TANK-04', packagingTypeCode: 'TANK_CAR', containerNo: null, grossKg: 700, tareKg: 0, netKg: 700 },
+            { packageNo: 'PK-2', packagedAt: new Date('2026-05-02T06:00:00Z'), clLotNo: 'CL-2', tankCode: 'TANK-04', packagingTypeCode: 'TANK_CAR', containerNo: null, grossKg: 700, tareKg: 0, netKg: 700 },
+        ])
+        mockPrisma.deliveryItem.findMany.mockResolvedValue([
+            { id: 1, deliveryNo: 'DN-1', packageNo: 'PK-1', ckLotNo: null, kg: 700 },
+            { id: 2, deliveryNo: 'DN-2', packageNo: 'PK-2', ckLotNo: null, kg: 700 },
+        ])
+        mockPrisma.delivery.findMany.mockResolvedValue([
+            { deliveryNo: 'DN-1', soNumber: 'SO-1', customerCode: 'CUS-002', deliveryDate: new Date('2026-05-01T07:00:00Z'), dispatchedAt: new Date('2026-05-01T07:00:00Z'), vehicleNo: null },
+            { deliveryNo: 'DN-2', soNumber: 'SO-2', customerCode: 'CUS-002', deliveryDate: new Date('2026-05-02T07:00:00Z'), dispatchedAt: new Date('2026-05-02T07:00:00Z'), vehicleNo: null },
+        ])
+        mockPrisma.salesOrder.findMany.mockResolvedValue([
+            { soNumber: 'SO-1', customerCode: 'CUS-002', orderDate: new Date('2026-05-01T00:00:00Z'), targetDeliveryDate: null, customerPoRef: null, status: 'CLOSED' },
+            { soNumber: 'SO-2', customerCode: 'CUS-002', orderDate: new Date('2026-05-02T00:00:00Z'), targetDeliveryDate: null, customerPoRef: null, status: 'CLOSED' },
+        ])
+        mockPrisma.qaInspection.findMany.mockResolvedValue([])
+
+        const supPurchase = await traceForward(
+            mockPrisma as never,
+            'TH-MCY',
+            { role: 'PURCHASE' },
+        )
+
+        const rmToSoEdges = supPurchase.edges.filter(
+            (e) => e.stage === 'RM_TO_SO_LINK',
+        )
+        expect(rmToSoEdges).toHaveLength(2)
+        expect(rmToSoEdges).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    from: 'RECEIVING:RM-260401-01',
+                    to: 'SALES_ORDER:SO-1',
+                }),
+                expect.objectContaining({
+                    from: 'RECEIVING:RM-260402-01',
+                    to: 'SALES_ORDER:SO-2',
+                }),
+            ]),
+        )
+        // Disconnected cross-links & unconsumed RM-260403-01 MUST NOT appear
+        expect(
+            rmToSoEdges.some(
+                (e) =>
+                    e.from === 'RECEIVING:RM-260401-01' &&
+                    e.to === 'SALES_ORDER:SO-2',
+            ),
+        ).toBe(false)
+        expect(
+            rmToSoEdges.some((e) => e.from === 'RECEIVING:RM-260403-01'),
+        ).toBe(false)
+    })
+
+    it('pushes targeted where/take filters to Prisma in traceBackward, traceForward, and searchTraceability', async () => {
+        await traceBackward(mockPrisma as never, 'DN-260703-01')
+        expect(mockPrisma.qaInspection.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { lotNo: { in: expect.any(Array) } },
+            }),
+        )
+        expect(mockPrisma.tankPutAway.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { lotNo: { in: expect.any(Array) } },
+            }),
+        )
+        expect(mockPrisma.salesOrder.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { soNumber: { in: ['SO-260702-01'] } },
+            }),
+        )
+        expect(mockPrisma.supplier.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { code: { in: ['TH-MCY'] } },
+            }),
+        )
+
+        vi.clearAllMocks()
+        setupMockDataset()
+
+        await traceForward(mockPrisma as never, 'RM-260401-01')
+        expect(mockPrisma.requisitionIssue.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { lotNo: { in: ['RM-260401-01'] } },
+            }),
+        )
+        expect(mockPrisma.qaInspection.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { lotNo: { in: expect.any(Array) } },
+            }),
+        )
+
+        vi.clearAllMocks()
+        setupMockDataset()
+
+        await searchTraceability(mockPrisma as never, 'DN-2607')
+        expect(mockPrisma.delivery.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { deliveryNo: { contains: 'DN-2607' } },
+                take: 15,
+            }),
+        )
+        expect(mockPrisma.supplier.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { OR: expect.any(Array) },
+                take: 15,
+            }),
+        )
+    })
 })
 
 describe('26-Sheet History Replay & 7-Sheet Audit Report Excel Engine', () => {
@@ -1029,6 +1214,24 @@ describe('/traceability Icon-First UI Page', () => {
             screen.getByRole('button', { name: /export audit report/i }),
         ).toBeInTheDocument()
 
+        // Submit an RM- lot directly without stale BACKWARD direction or duplicate requests
+        const callsBeforeSubmit = fetchMock.mock.calls.length
+        expect(callsBeforeSubmit).toBe(1)
+
+        const searchInput = screen.getByLabelText(
+            /search lot or document code/i,
+        )
+        fireEvent.change(searchInput, { target: { value: 'RM-260401-01' } })
+        fireEvent.submit(searchInput.closest('form')!)
+
+        await waitFor(() => {
+            expect(fetchMock.mock.calls.length).toBe(2)
+        })
+        expect(fetchMock.mock.calls[1][0]).toBe(
+            '/api/traceability/forward/RM-260401-01',
+        )
+
+        cleanup()
         vi.unstubAllGlobals()
     })
 })
