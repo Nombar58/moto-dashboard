@@ -8,7 +8,6 @@ import {
     PiArrowsLeftRightDuotone,
     PiCylinderDuotone,
     PiPackageDuotone,
-    PiPencilSimpleDuotone,
     PiPlusCircleDuotone,
     PiQueueDuotone,
     PiScalesDuotone,
@@ -39,7 +38,16 @@ import { TankPutAwayTab } from './_components/TankPutAwayTab'
 import { PackagingTab } from './_components/PackagingTab'
 import { DeliveriesTab } from './_components/DeliveriesTab'
 import { DeliveryNotePrintModal } from './_components/DeliveryNotePrintModal'
-import type { DeliveryRow } from './_components/store-utils'
+import { RmReceivingTab } from './_components/RmReceivingTab'
+import { ReceivingSlipPrintModal } from './_components/ReceivingSlipPrintModal'
+import {
+    formatDateIsoDisplay,
+    groupReceivingsByRcv,
+    toDateInputBangkok,
+    toIsoDateStartBangkok,
+    type DeliveryRow,
+    type ReceivingRow,
+} from './_components/store-utils'
 
 type StoreTabKey =
     | 'receiving'
@@ -59,55 +67,6 @@ interface SupplierOption {
     code: string
     name: string
     province?: string | null
-}
-
-interface ReceivingSupplierRow {
-    id: number
-    lotNo: string
-    supplierCode: string
-    billedKg: string | number
-    unitPrice: string | number
-    supplier?: {
-        code: string
-        name: string
-    } | null
-}
-
-interface ColdPutAwayRow {
-    id: number
-    at: string
-    lotNo: string
-    cabinetCode: string
-    kg: string | number
-    cabinet?: {
-        code: string
-        name: string
-        room: string
-    } | null
-}
-
-interface ReceivingRow {
-    lotNo: string
-    receivingNo: string
-    receivedAt: string
-    rawMaterialSku: string
-    vehicleNo: string | null
-    grossKg: string | number
-    tareKg: string | number
-    netKg: string | number
-    remainingKg: string | number
-    note: string | null
-    rawMaterial?: {
-        sku: string
-        name: string
-        category?: string
-    } | null
-    suppliers: ReceivingSupplierRow[]
-    coldPutAways: ColdPutAwayRow[]
-    _count?: {
-        requisitionIssues: number
-        requisitionReturns: number
-    }
 }
 
 interface ColdCabinetSummary {
@@ -360,6 +319,15 @@ export default function StorePage() {
     const [auditSubmitting, setAuditSubmitting] = useState(false)
     const [fgRefreshVersion, setFgRefreshVersion] = useState(0)
     const [printingDn, setPrintingDn] = useState<DeliveryRow | null>(null)
+    const [printingRcvState, setPrintingRcvState] = useState<{
+        open: boolean
+        receivingNo: string | null
+    }>({ open: false, receivingNo: null })
+
+    const rcvGroups = useMemo(
+        () => groupReceivingsByRcv(receivings),
+        [receivings],
+    )
 
     const handleFgDataChanged = useCallback(() => {
         setFgRefreshVersion((v) => v + 1)
@@ -684,7 +652,7 @@ export default function StorePage() {
 
     const openCreateReceivingDrawer = () => {
         setEditingReceiving(null)
-        setRecReceivedAt(toDateTimeLocalValue())
+        setRecReceivedAt(toDateInputBangkok())
         setRecRawMaterialSku(rawMaterials[0]?.sku ?? '')
         setRecVehicleNo('')
         setRecGrossKg('1050')
@@ -703,7 +671,7 @@ export default function StorePage() {
 
     const openEditReceivingDrawer = (rec: ReceivingRow) => {
         setEditingReceiving(rec)
-        setRecReceivedAt(toDateTimeLocalValue(rec.receivedAt))
+        setRecReceivedAt(toDateInputBangkok(rec.receivedAt))
         setRecRawMaterialSku(rec.rawMaterialSku)
         setRecVehicleNo(rec.vehicleNo ?? '')
         setRecGrossKg(String(rec.grossKg))
@@ -730,7 +698,7 @@ export default function StorePage() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    receivedAt: toIsoStringFromLocal(recReceivedAt),
+                    receivedAt: toIsoDateStartBangkok(recReceivedAt),
                     rawMaterialSku: recRawMaterialSku,
                     vehicleNo: recVehicleNo.trim() || null,
                     grossKg: Number(recGrossKg),
@@ -814,7 +782,7 @@ export default function StorePage() {
                             method: 'PATCH',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({
-                                receivedAt: toIsoStringFromLocal(recReceivedAt),
+                                receivedAt: toIsoDateStartBangkok(recReceivedAt),
                                 rawMaterialSku: recRawMaterialSku,
                                 vehicleNo: recVehicleNo.trim() || null,
                                 grossKg: Number(recGrossKg),
@@ -1124,204 +1092,6 @@ export default function StorePage() {
     // Table Columns (with accessorFn covering all searchable fields)
     // ========================================================================
 
-    const receivingColumns = useMemo<ColumnDef<ReceivingRow, unknown>[]>(
-        () => [
-            {
-                id: 'lotNo',
-                header: 'Lot / RCV',
-                accessorFn: (row) =>
-                    `${row.lotNo} ${row.receivingNo} ${row.vehicleNo ?? ''}`,
-                cell: ({ row }) => (
-                    <div className="space-y-0.5">
-                        <div className="font-mono font-semibold tabular-nums text-gray-900 dark:text-gray-100">
-                            {row.original.lotNo}
-                        </div>
-                        <div className="font-mono text-xs tabular-nums text-gray-500">
-                            {row.original.receivingNo}
-                            {row.original.vehicleNo
-                                ? ` • ${row.original.vehicleNo}`
-                                : ''}
-                        </div>
-                    </div>
-                ),
-            },
-            {
-                id: 'receivedAt',
-                header: 'Received At',
-                accessorFn: (row) => formatDateTimeDisplay(row.receivedAt),
-                cell: ({ row }) => (
-                    <span className="font-mono text-xs tabular-nums text-gray-700 dark:text-gray-300">
-                        {formatDateTimeDisplay(row.original.receivedAt)}
-                    </span>
-                ),
-            },
-            {
-                id: 'rawMaterial',
-                header: 'Raw Material',
-                accessorFn: (row) =>
-                    `${row.rawMaterialSku} ${row.rawMaterial?.name ?? ''}`,
-                cell: ({ row }) => (
-                    <div>
-                        <div className="font-mono text-xs font-semibold text-gray-900 dark:text-gray-100">
-                            {row.original.rawMaterialSku}
-                        </div>
-                        <div className="text-xs text-gray-500">
-                            {row.original.rawMaterial?.name ?? '—'}
-                        </div>
-                    </div>
-                ),
-            },
-            {
-                id: 'suppliers',
-                header: 'Suppliers',
-                accessorFn: (row) =>
-                    row.suppliers
-                        .map(
-                            (s) =>
-                                `${s.supplierCode} ${s.supplier?.name ?? ''} ${s.billedKg}`,
-                        )
-                        .join(' '),
-                cell: ({ row }) => (
-                    <div className="flex flex-wrap gap-1">
-                        {row.original.suppliers.map((s) => (
-                            <Tag
-                                key={s.id}
-                                className="font-mono text-xs tabular-nums"
-                            >
-                                {s.supplierCode}: {formatKg(s.billedKg)} kg
-                            </Tag>
-                        ))}
-                    </div>
-                ),
-            },
-            {
-                id: 'weights',
-                header: 'Net / Remaining',
-                accessorFn: (row) =>
-                    `${row.netKg} ${row.remainingKg} ${row.grossKg} ${row.tareKg}`,
-                cell: ({ row }) => (
-                    <div className="font-mono text-xs tabular-nums">
-                        <div className="font-semibold text-gray-900 dark:text-gray-100">
-                            {formatKg(row.original.remainingKg)} /{' '}
-                            {formatKg(row.original.netKg)} kg
-                        </div>
-                        <div className="text-gray-500">
-                            G {formatKg(row.original.grossKg)} • T{' '}
-                            {formatKg(row.original.tareKg)}
-                        </div>
-                    </div>
-                ),
-            },
-            {
-                id: 'status',
-                header: 'Cold / FIFO',
-                accessorFn: (row) =>
-                    `${row.coldPutAways.map((pa) => pa.cabinetCode).join(' ')} ${
-                        headOfFifoSet.has(row.lotNo) ? 'FIFO' : ''
-                    }`,
-                cell: ({ row }) => {
-                    const rec = row.original
-                    const isHead = headOfFifoSet.has(rec.lotNo)
-                    const remaining = Number(rec.remainingKg)
-                    const putAwayKg = round3(
-                        rec.coldPutAways.reduce(
-                            (sum, pa) => sum + Number(pa.kg),
-                            0,
-                        ),
-                    )
-                    const unstored = Math.max(
-                        0,
-                        round3(Number(rec.netKg) - putAwayKg),
-                    )
-                    const cabCodes = Array.from(
-                        new Set(rec.coldPutAways.map((pa) => pa.cabinetCode)),
-                    )
-
-                    return (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            {isHead ? (
-                                <StatusPill status="FIFO" code="FIFO" />
-                            ) : remaining > 0 ? (
-                                <StatusPill status="ACTIVE" code="IN_STOCK" />
-                            ) : (
-                                <StatusPill status="INACTIVE" code="DEPLETED" />
-                            )}
-                            {cabCodes.map((code) => (
-                                <Tag
-                                    key={code}
-                                    className="inline-flex items-center gap-1 font-mono text-xs"
-                                >
-                                    <PiSnowflakeDuotone aria-hidden="true" />
-                                    {code}
-                                </Tag>
-                            ))}
-                            {unstored > 0 && (
-                                <StatusPill
-                                    status="PENDING"
-                                    code={`UNSTORED ${formatKg(unstored)}`}
-                                />
-                            )}
-                        </div>
-                    )
-                },
-            },
-            {
-                id: 'actions',
-                header: 'Actions',
-                enableSorting: false,
-                cell: ({ row }) => {
-                    if (!canWrite) {
-                        return (
-                            <span className="text-xs text-gray-400">Read</span>
-                        )
-                    }
-                    const rec = row.original
-                    const putAwayKg = round3(
-                        rec.coldPutAways.reduce(
-                            (sum, pa) => sum + Number(pa.kg),
-                            0,
-                        ),
-                    )
-                    const unstored = Math.max(
-                        0,
-                        round3(Number(rec.netKg) - putAwayKg),
-                    )
-                    return (
-                        <div className="flex items-center gap-2">
-                            {unstored > 0 && (
-                                <IconActionButton
-                                    icon={<PiSnowflakeDuotone />}
-                                    label={`Cold put-away ${rec.lotNo}`}
-                                    tone="primary"
-                                    onClick={() =>
-                                        openPutAwayDrawer({
-                                            lotNo: rec.lotNo,
-                                            unstoredKg: unstored,
-                                            netKg: rec.netKg,
-                                            receivedAt: rec.receivedAt,
-                                        })
-                                    }
-                                />
-                            )}
-                            <IconActionButton
-                                icon={<PiPencilSimpleDuotone />}
-                                label={`Edit ${rec.lotNo}`}
-                                onClick={() => openEditReceivingDrawer(rec)}
-                            />
-                            <IconActionButton
-                                icon={<PiTrashDuotone />}
-                                label={`Delete ${rec.lotNo}`}
-                                tone="danger"
-                                onClick={() => requestDeleteReceiving(rec)}
-                            />
-                        </div>
-                    )
-                },
-            },
-        ],
-        [canWrite, headOfFifoSet],
-    )
-
     const coldLotColumns = useMemo<ColumnDef<ColdLotRow, unknown>[]>(
         () => [
             {
@@ -1343,7 +1113,7 @@ export default function StorePage() {
                                 {row.original.lotNo}
                             </div>
                             <div className="font-mono text-xs tabular-nums text-gray-500">
-                                {formatDateTimeDisplay(row.original.receivedAt)}
+                                {formatDateIsoDisplay(row.original.receivedAt)}
                             </div>
                         </div>
                     </div>
@@ -1664,7 +1434,7 @@ export default function StorePage() {
         <>
             <div
                 className={
-                    printingDn
+                    printingDn || printingRcvState.open
                         ? 'no-print mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6'
                         : 'mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6'
                 }
@@ -1812,30 +1582,22 @@ export default function StorePage() {
                 </Tabs.TabList>
 
                 <div className="pt-4">
-                    {/* Tab 1: RM Receiving */}
+                    {/* Tab 1: RM Receiving (Grouped by RCV) */}
                     <Tabs.TabContent value="receiving">
-                        <ErpDataTable
-                            data={receivings}
-                            columns={receivingColumns}
-                            searchPlaceholder="Search RM lot, RCV no, vehicle, supplier..."
-                            emptyLabel={
-                                loading
-                                    ? 'Loading receivings...'
-                                    : 'No RM receivings found'
-                            }
-                            toolbarActions={
-                                canWrite ? (
-                                    <Button
-                                        size="sm"
-                                        variant="solid"
-                                        icon={
-                                            <PiPlusCircleDuotone aria-hidden="true" />
-                                        }
-                                        onClick={openCreateReceivingDrawer}
-                                    >
-                                        + RCV
-                                    </Button>
-                                ) : undefined
+                        <RmReceivingTab
+                            receivings={receivings}
+                            loading={loading}
+                            canWrite={canWrite}
+                            headOfFifoSet={headOfFifoSet}
+                            onCreateRcv={openCreateReceivingDrawer}
+                            onEditLot={openEditReceivingDrawer}
+                            onDeleteLot={requestDeleteReceiving}
+                            onPutAwayLot={openPutAwayDrawer}
+                            onPrintRcv={(receivingNo) =>
+                                setPrintingRcvState({
+                                    open: true,
+                                    receivingNo: receivingNo ?? null,
+                                })
                             }
                         />
                     </Tabs.TabContent>
@@ -2099,7 +1861,8 @@ export default function StorePage() {
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <FormItem label="Received At">
                             <Input
-                                type="datetime-local"
+                                type="date"
+                                className="font-mono tabular-nums"
                                 value={recReceivedAt}
                                 onChange={(e) =>
                                     setRecReceivedAt(e.target.value)
@@ -2556,6 +2319,16 @@ export default function StorePage() {
                 <DeliveryNotePrintModal
                     delivery={printingDn}
                     onClose={() => setPrintingDn(null)}
+                />
+            )}
+
+            {printingRcvState.open && rcvGroups.length > 0 && (
+                <ReceivingSlipPrintModal
+                    rcvGroups={rcvGroups}
+                    initialReceivingNo={printingRcvState.receivingNo}
+                    onClose={() =>
+                        setPrintingRcvState({ open: false, receivingNo: null })
+                    }
                 />
             )}
         </>

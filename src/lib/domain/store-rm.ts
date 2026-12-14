@@ -17,7 +17,13 @@ export const RECEIVING_INCLUDE = {
         orderBy: { id: 'asc' },
         include: {
             supplier: {
-                select: { code: true, name: true },
+                select: {
+                    code: true,
+                    name: true,
+                    province: true,
+                    contactName: true,
+                    phone: true,
+                },
             },
         },
     },
