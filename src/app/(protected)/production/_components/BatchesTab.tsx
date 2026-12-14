@@ -294,7 +294,7 @@ export function BatchesTab({
                     const json = await res.json()
                     if (!res.ok || !json.ok) {
                         onCloseAuditDialog()
-                        onPageError(
+                        setFormError(
                             extractApiErrorMessage(
                                 json,
                                 'Failed to update batch',
@@ -308,7 +308,7 @@ export function BatchesTab({
                     onDataChanged()
                 } catch {
                     onCloseAuditDialog()
-                    onPageError('Network error while updating batch')
+                    setFormError('Network error while updating batch')
                 } finally {
                     onSetAuditSubmitting(false)
                 }

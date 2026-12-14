@@ -35,6 +35,7 @@ function buildFetchMock(options?: {
     backdatedYieldPct?: number
     backdatedYieldWarning?: boolean
     deleteBatchError?: string
+    patchBatchError?: string
 }) {
     const batchesData = {
         ok: true,
@@ -153,6 +154,23 @@ function buildFetchMock(options?: {
                     },
                 }),
                 { status: 200 },
+            )
+        }
+        if (
+            url.startsWith('/api/production/batches/BT-261210-01') &&
+            method === 'PATCH'
+        ) {
+            return new Response(
+                JSON.stringify({
+                    ok: false,
+                    error: {
+                        code: 'INVALID_TIMESTAMP_ORDER',
+                        message:
+                            options?.patchBatchError ??
+                            'Invalid timestamp order for endedAt >= startedAt',
+                    },
+                }),
+                { status: 400 },
             )
         }
         if (
@@ -283,5 +301,50 @@ describe('ProductionPage UI', () => {
         expect(
             screen.queryByRole('button', { name: /\+ Batch/i }),
         ).not.toBeInTheDocument()
+    })
+
+    it('renders PATCH error inside the open CrudSlideDrawer when AuditReasonDialog confirms and fails', async () => {
+        vi.stubGlobal(
+            'fetch',
+            buildFetchMock({
+                patchBatchError:
+                    'TankPutAway timestamp precedes updated batch endedAt',
+            }),
+        )
+
+        render(
+            <AuthProvider session={PRODUCTION_SESSION}>
+                <ProductionPage />
+            </AuthProvider>,
+        )
+
+        await waitFor(() => {
+            expect(screen.getByText('BT-261210-01')).toBeInTheDocument()
+        })
+
+        fireEvent.click(screen.getByLabelText('Edit batch BT-261210-01'))
+        expect(
+            await screen.findByText('Edit Batch BT-261210-01'),
+        ).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Save Batch' }))
+
+        await waitFor(() => {
+            expect(screen.getByLabelText('Audit reason')).toBeInTheDocument()
+        })
+        fireEvent.change(screen.getByLabelText('Audit reason'), {
+            target: { value: 'Fix batch time' },
+        })
+        fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+        await waitFor(() => {
+            // Drawer stays open and shows the error inside the drawer
+            expect(screen.getByText('Edit Batch BT-261210-01')).toBeInTheDocument()
+            expect(
+                screen.getByText(
+                    'TankPutAway timestamp precedes updated batch endedAt',
+                ),
+            ).toBeInTheDocument()
+        })
     })
 })

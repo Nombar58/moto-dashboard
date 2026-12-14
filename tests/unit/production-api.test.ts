@@ -1404,6 +1404,126 @@ describe('Menu 6 Production APIs', () => {
             expect(highJson.data.yieldPct).toBe(90)
             expect(highJson.data.yieldWarning).toBe(true)
         })
+
+        it('rejects putAwayKg > oilKg, crackling over-allocation, duplicate (ckLotNo, batchNo), and backdated re-submission violating downstream invariants', async () => {
+            // 1. putAwayKg > oilKg
+            const badPutAway = await postBackdatedRecording(
+                await makeReq('POST', '/api/production/backdated-recording', 1, {
+                    batchNo: 'BT-261209-01',
+                    startedAt: '2026-12-09T09:00:00+07:00',
+                    endedAt: '2026-12-09T12:00:00+07:00',
+                    filteredAt: '2026-12-09T12:30:00+07:00',
+                    oilKg: 600,
+                    cracklingKg: 200,
+                    tankPutAway: { tankCode: 'TANK-01', kg: 650 },
+                }),
+            )
+            expect(badPutAway.status).toBe(400)
+            expect((await badPutAway.json()).error.code).toBe('INVALID_QUANTITY')
+
+            // 2. crackling.kg > cracklingKg
+            const badCrackling = await postBackdatedRecording(
+                await makeReq('POST', '/api/production/backdated-recording', 1, {
+                    batchNo: 'BT-261209-01',
+                    startedAt: '2026-12-09T09:00:00+07:00',
+                    endedAt: '2026-12-09T12:00:00+07:00',
+                    filteredAt: '2026-12-09T12:30:00+07:00',
+                    oilKg: 600,
+                    cracklingKg: 200,
+                    crackling: { productSku: 'CRACKLING', kg: 250 },
+                }),
+            )
+            expect(badCrackling.status).toBe(409)
+            expect((await badCrackling.json()).error.code).toBe(
+                'INSUFFICIENT_STOCK',
+            )
+
+            // 3. Initial valid recording with tankPutAway (600) + CK-261209-01 (200)
+            const firstOk = await postBackdatedRecording(
+                await makeReq('POST', '/api/production/backdated-recording', 1, {
+                    batchNo: 'BT-261209-01',
+                    startedAt: '2026-12-09T09:00:00+07:00',
+                    endedAt: '2026-12-09T12:00:00+07:00',
+                    filteredAt: '2026-12-09T12:30:00+07:00',
+                    oilKg: 600,
+                    cracklingKg: 200,
+                    tankPutAway: { tankCode: 'TANK-01' },
+                    crackling: { productSku: 'CRACKLING' },
+                }),
+            )
+            expect(firstOk.status).toBe(200)
+
+            // 4. Duplicate append of same batchNo onto CK-261209-01
+            const dupAppend = await postBackdatedRecording(
+                await makeReq('POST', '/api/production/backdated-recording', 1, {
+                    batchNo: 'BT-261209-01',
+                    startedAt: '2026-12-09T09:00:00+07:00',
+                    endedAt: '2026-12-09T12:00:00+07:00',
+                    filteredAt: '2026-12-09T12:30:00+07:00',
+                    oilKg: 600,
+                    cracklingKg: 500,
+                    crackling: { ckLotNo: 'CK-261209-01', kg: 100 },
+                }),
+            )
+            expect(dupAppend.status).toBe(409)
+            expect((await dupAppend.json()).error.code).toBe('DUPLICATE_SOURCE')
+
+            // 5. Re-submission cannot reduce oilKg below TankPutAway.kg (600)
+            const shrinkOil = await postBackdatedRecording(
+                await makeReq('POST', '/api/production/backdated-recording', 1, {
+                    batchNo: 'BT-261209-01',
+                    startedAt: '2026-12-09T09:00:00+07:00',
+                    endedAt: '2026-12-09T12:00:00+07:00',
+                    filteredAt: '2026-12-09T12:30:00+07:00',
+                    oilKg: 500,
+                    cracklingKg: 200,
+                }),
+            )
+            expect(shrinkOil.status).toBe(400)
+            expect((await shrinkOil.json()).error.code).toBe('INVALID_QUANTITY')
+
+            // 6. Re-submission cannot push endedAt past CracklingLot.collectedAt (12:00)
+            const lateEnd = await postBackdatedRecording(
+                await makeReq('POST', '/api/production/backdated-recording', 1, {
+                    batchNo: 'BT-261209-01',
+                    startedAt: '2026-12-09T09:00:00+07:00',
+                    endedAt: '2026-12-09T12:15:00+07:00',
+                    filteredAt: '2026-12-09T12:30:00+07:00',
+                    oilKg: 600,
+                    cracklingKg: 200,
+                }),
+            )
+            expect(lateEnd.status).toBe(400)
+            expect((await lateEnd.json()).error.code).toBe(
+                'INVALID_TIMESTAMP_ORDER',
+            )
+
+            // 7. PATCH /batches/[batchNo] also enforces downstream timestamps and syncs FinishGood
+            const patchBadTime = await updateBatch(
+                await makeReq('PATCH', '/api/production/batches/BT-261209-01', 1, {
+                    endedAt: '2026-12-09T12:10:00+07:00',
+                    reason: 'Late end check',
+                }),
+                { params: Promise.resolve({ batchNo: 'BT-261209-01' }) },
+            )
+            expect(patchBadTime.status).toBe(400)
+            expect((await patchBadTime.json()).error.code).toBe(
+                'INVALID_TIMESTAMP_ORDER',
+            )
+
+            const patchOkTime = await updateBatch(
+                await makeReq('PATCH', '/api/production/batches/BT-261209-01', 1, {
+                    startedAt: '2026-12-09T09:15:00+07:00',
+                    reason: 'Sync batch start time',
+                }),
+                { params: Promise.resolve({ batchNo: 'BT-261209-01' }) },
+            )
+            expect(patchOkTime.status).toBe(200)
+            const patchOkJson = await patchOkTime.json()
+            expect(
+                new Date(patchOkJson.data.finishGood.startedAt).toISOString(),
+            ).toBe(new Date('2026-12-09T09:15:00+07:00').toISOString())
+        })
     })
 
     describe('FinishGoods & CracklingLots CRUD', () => {

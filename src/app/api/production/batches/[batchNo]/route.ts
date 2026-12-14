@@ -18,6 +18,7 @@ import { assertTimestampChain, round3 } from '@/lib/domain/fifo'
 import {
     assertActiveTankTx,
     assertBatchDeletableTx,
+    assertFinishGoodDownstreamConsistencyTx,
     BATCH_INCLUDE,
     computeBatchYieldMetrics,
     getMaxIssuedAt,
@@ -118,6 +119,43 @@ export async function PATCH(req: Request, context: RouteContext) {
                         after: nextStartedAt,
                     },
                 ])
+            }
+
+            if (
+                existing.finishGood &&
+                (parsed.startedAt !== undefined ||
+                    parsed.endedAt !== undefined)
+            ) {
+                const fgStartedAt =
+                    nextStartedAt ?? existing.finishGood.startedAt
+                const fgEndedAt = nextEndedAt ?? existing.finishGood.endedAt
+
+                await assertFinishGoodDownstreamConsistencyTx(tx, {
+                    batchNo,
+                    startedAt: fgStartedAt,
+                    endedAt: fgEndedAt,
+                    oilKg: Number(existing.finishGood.oilKg),
+                    cracklingKg: Number(existing.finishGood.cracklingKg),
+                })
+
+                const updatedFg = await tx.finishGood.update({
+                    where: { batchNo },
+                    data: {
+                        startedAt: fgStartedAt,
+                        endedAt: fgEndedAt,
+                    },
+                })
+
+                await writeAuditLog(tx, {
+                    userId: session.userId,
+                    action: AuditAction.UPDATE,
+                    entityType: 'FinishGood',
+                    entityId: batchNo,
+                    before: existing.finishGood,
+                    after: updatedFg,
+                    reason: parsed.reason,
+                    ipAddress: ip,
+                })
             }
 
             const saved = await tx.batch.update({

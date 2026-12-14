@@ -248,7 +248,7 @@ export function ConsolidationsTab({
                     const json = await res.json()
                     if (!res.ok || !json.ok) {
                         onCloseAuditDialog()
-                        onPageError(
+                        setFormError(
                             extractApiErrorMessage(
                                 json,
                                 'Failed to update consolidation',
@@ -262,7 +262,7 @@ export function ConsolidationsTab({
                     onDataChanged()
                 } catch {
                     onCloseAuditDialog()
-                    onPageError('Network error while updating consolidation')
+                    setFormError('Network error while updating consolidation')
                 } finally {
                     onSetAuditSubmitting(false)
                 }

@@ -18,6 +18,7 @@ import { writeAuditLog } from '@/lib/domain/audit'
 import { assertTimestampChain, round3 } from '@/lib/domain/fifo'
 import {
     assertFinishGoodDeletableTx,
+    assertFinishGoodDownstreamConsistencyTx,
     computeBatchYieldMetrics,
     FINISH_GOOD_INCLUDE,
     getMaxIssuedAt,
@@ -218,83 +219,26 @@ export async function PATCH(req: Request) {
                     ? round3(parsed.cracklingKg)
                     : round3(Number(existing.cracklingKg))
 
-            const checks = [
-                {
-                    label: 'endedAt >= startedAt',
-                    before: nextStartedAt,
-                    after: nextEndedAt,
-                },
-            ]
             const maxIssuedAt = getMaxIssuedAt(
                 existing.batch?.requisition?.issues ?? [],
             )
             if (maxIssuedAt) {
-                checks.push({
-                    label: 'startedAt >= max(requisitionIssues.issuedAt)',
-                    before: maxIssuedAt,
-                    after: nextStartedAt,
-                })
-            }
-
-            const fgLotNo = `FG-${parsed.batchNo}`
-            const [tpa, ckSources, qaList] = await Promise.all([
-                tx.tankPutAway.findUnique({ where: { lotNo: fgLotNo } }),
-                tx.cracklingSource.findMany({
-                    where: { batchNo: parsed.batchNo },
-                    include: { cracklingLot: true },
-                }),
-                tx.qaInspection.findMany({
-                    where: { lotNo: fgLotNo },
-                    select: { inspectedAt: true },
-                }),
-            ])
-
-            if (tpa) {
-                checks.push({
-                    label: `tankPutAway.at >= endedAt (${fgLotNo})`,
-                    before: nextEndedAt,
-                    after: tpa.at,
-                })
-                if (nextOilKg < round3(Number(tpa.kg)) - 0.001) {
-                    throw new BadRequestError(
-                        `Cannot reduce oilKg (${nextOilKg} kg) below TankPutAway weight (${tpa.kg} kg)`,
-                        'INVALID_QUANTITY',
-                        { oilKg: nextOilKg, tankPutAwayKg: Number(tpa.kg) },
-                    )
-                }
-            }
-
-            let totalAllocatedCk = 0
-            for (const src of ckSources) {
-                totalAllocatedCk = round3(totalAllocatedCk + Number(src.kg))
-                if (src.cracklingLot) {
-                    checks.push({
-                        label: `cracklingLot.collectedAt >= endedAt (${src.ckLotNo})`,
-                        before: nextEndedAt,
-                        after: src.cracklingLot.collectedAt,
-                    })
-                }
-            }
-            if (nextCracklingKg < totalAllocatedCk - 0.001) {
-                throw new BadRequestError(
-                    `Cannot reduce cracklingKg (${nextCracklingKg} kg) below allocated crackling sources (${totalAllocatedCk} kg)`,
-                    'INVALID_QUANTITY',
+                assertTimestampChain([
                     {
-                        cracklingKg: nextCracklingKg,
-                        allocatedCracklingKg: totalAllocatedCk,
+                        label: 'startedAt >= max(requisitionIssues.issuedAt)',
+                        before: maxIssuedAt,
+                        after: nextStartedAt,
                     },
-                )
+                ])
             }
 
-            for (const qa of qaList) {
-                checks.push({
-                    label: `qaInspection.inspectedAt >= endedAt (${fgLotNo})`,
-                    before: nextEndedAt,
-                    after: qa.inspectedAt,
-                })
-            }
-
-            assertTimestampChain(checks)
+            await assertFinishGoodDownstreamConsistencyTx(tx, {
+                batchNo: parsed.batchNo,
+                startedAt: nextStartedAt,
+                endedAt: nextEndedAt,
+                oilKg: nextOilKg,
+                cracklingKg: nextCracklingKg,
+            })
 
             const saved = await tx.finishGood.update({
                 where: { batchNo: parsed.batchNo },

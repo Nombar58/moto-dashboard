@@ -204,7 +204,7 @@ export function FinishGoodsCracklingTab({
                     const json = await res.json()
                     if (!res.ok || !json.ok) {
                         onCloseAuditDialog()
-                        onPageError(
+                        setFgError(
                             extractApiErrorMessage(
                                 json,
                                 'Failed to update finish good',
@@ -218,7 +218,7 @@ export function FinishGoodsCracklingTab({
                     onDataChanged()
                 } catch {
                     onCloseAuditDialog()
-                    onPageError('Network error while updating finish good')
+                    setFgError('Network error while updating finish good')
                 } finally {
                     onSetAuditSubmitting(false)
                 }
@@ -377,7 +377,7 @@ export function FinishGoodsCracklingTab({
                     const json = await res.json()
                     if (!res.ok || !json.ok) {
                         onCloseAuditDialog()
-                        onPageError(
+                        setCkError(
                             extractApiErrorMessage(
                                 json,
                                 'Failed to update crackling lot',
@@ -391,7 +391,7 @@ export function FinishGoodsCracklingTab({
                     onDataChanged()
                 } catch {
                     onCloseAuditDialog()
-                    onPageError('Network error while updating crackling lot')
+                    setCkError('Network error while updating crackling lot')
                 } finally {
                     onSetAuditSubmitting(false)
                 }

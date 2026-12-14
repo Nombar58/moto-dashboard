@@ -368,6 +368,89 @@ export async function assertConsolidationDeletableTx(
 }
 
 /**
+ * Verifies a `FinishGood` update (or backdated re-submission / batch timestamp update)
+ * against downstream `TankPutAway`, `CracklingSource`/`CracklingLot`, and `QaInspection` records.
+ */
+export async function assertFinishGoodDownstreamConsistencyTx(
+    tx: DbTx,
+    params: {
+        batchNo: string
+        startedAt: Date
+        endedAt: Date
+        oilKg: number
+        cracklingKg: number
+    },
+): Promise<void> {
+    const fgLotNo = `FG-${params.batchNo}`
+    const [tpa, ckSources, qaList] = await Promise.all([
+        tx.tankPutAway.findUnique({ where: { lotNo: fgLotNo } }),
+        tx.cracklingSource.findMany({
+            where: { batchNo: params.batchNo },
+            include: { cracklingLot: true },
+        }),
+        tx.qaInspection.findMany({
+            where: { lotNo: fgLotNo },
+            select: { inspectedAt: true },
+        }),
+    ])
+
+    const checks = [
+        {
+            label: 'endedAt >= startedAt',
+            before: params.startedAt,
+            after: params.endedAt,
+        },
+    ]
+
+    if (tpa) {
+        checks.push({
+            label: `tankPutAway.at >= endedAt (${fgLotNo})`,
+            before: params.endedAt,
+            after: tpa.at,
+        })
+        if (round3(params.oilKg) < round3(Number(tpa.kg)) - 0.001) {
+            throw new BadRequestError(
+                `Cannot reduce oilKg (${round3(params.oilKg)} kg) below TankPutAway weight (${tpa.kg} kg)`,
+                'INVALID_QUANTITY',
+                { oilKg: round3(params.oilKg), tankPutAwayKg: Number(tpa.kg) },
+            )
+        }
+    }
+
+    let totalAllocatedCk = 0
+    for (const src of ckSources) {
+        totalAllocatedCk = round3(totalAllocatedCk + Number(src.kg))
+        if (src.cracklingLot) {
+            checks.push({
+                label: `cracklingLot.collectedAt >= endedAt (${src.ckLotNo})`,
+                before: params.endedAt,
+                after: src.cracklingLot.collectedAt,
+            })
+        }
+    }
+    if (round3(params.cracklingKg) < totalAllocatedCk - 0.001) {
+        throw new BadRequestError(
+            `Cannot reduce cracklingKg (${round3(params.cracklingKg)} kg) below allocated crackling sources (${totalAllocatedCk} kg)`,
+            'INVALID_QUANTITY',
+            {
+                cracklingKg: round3(params.cracklingKg),
+                allocatedCracklingKg: totalAllocatedCk,
+            },
+        )
+    }
+
+    for (const qa of qaList) {
+        checks.push({
+            label: `qaInspection.inspectedAt >= endedAt (${fgLotNo})`,
+            before: params.endedAt,
+            after: qa.inspectedAt,
+        })
+    }
+
+    assertTimestampChain(checks)
+}
+
+/**
  * Validates `CracklingLot` source batches:
  * - No duplicate `batchNo` within the same payload
  * - Each `batchNo` exists and has an `endedAt` timestamp (preferring `FinishGood.endedAt`)

@@ -14,10 +14,12 @@ import { writeAuditLog } from '@/lib/domain/audit'
 import {
     assertTankCapacityTx,
     assertTimestampChain,
+    DomainError,
     round3,
 } from '@/lib/domain/fifo'
 import {
     assertActiveTankTx,
+    assertFinishGoodDownstreamConsistencyTx,
     BATCH_INCLUDE,
     computeBatchYieldMetrics,
     getMaxIssuedAt,
@@ -81,6 +83,14 @@ export async function POST(req: Request) {
             const recordedAt = new Date()
             const reason =
                 parsed.reason ?? 'Backdated paper production recording'
+
+            await assertFinishGoodDownstreamConsistencyTx(tx, {
+                batchNo: parsed.batchNo,
+                startedAt: parsed.startedAt,
+                endedAt: parsed.endedAt,
+                oilKg,
+                cracklingKg,
+            })
 
             const updatedBatch = await tx.batch.update({
                 where: { batchNo: parsed.batchNo },
@@ -155,6 +165,14 @@ export async function POST(req: Request) {
                     )
                 }
 
+                if (putAwayKg > oilKg + 0.001) {
+                    throw new BadRequestError(
+                        `Tank put-away kg (${putAwayKg} kg) cannot exceed recorded oilKg (${oilKg} kg)`,
+                        'INVALID_QUANTITY',
+                        { putAwayKg, oilKg },
+                    )
+                }
+
                 assertTimestampChain([
                     {
                         label: `tankPutAway.at >= endedAt (${fgLotNo})`,
@@ -219,6 +237,29 @@ export async function POST(req: Request) {
                     )
                 }
 
+                const existingBatchCkSources = await tx.cracklingSource.findMany({
+                    where: { batchNo: parsed.batchNo },
+                })
+                const usedElsewhere = round3(
+                    existingBatchCkSources.reduce(
+                        (sum, s) => sum + Number(s.kg),
+                        0,
+                    ),
+                )
+                const availableCracklingKg = round3(cracklingKg - usedElsewhere)
+                if (ckKg > availableCracklingKg + 0.001) {
+                    throw new DomainError(
+                        409,
+                        'INSUFFICIENT_STOCK',
+                        `Crackling allocation (${ckKg} kg) exceeds available crackling (${Math.max(0, availableCracklingKg)} kg) for batch ${parsed.batchNo}`,
+                        {
+                            batchNo: parsed.batchNo,
+                            requestedKg: ckKg,
+                            availableKg: Math.max(0, availableCracklingKg),
+                        },
+                    )
+                }
+
                 if (parsed.crackling.ckLotNo) {
                     const existingCk = await tx.cracklingLot.findUnique({
                         where: { ckLotNo: parsed.crackling.ckLotNo },
@@ -227,6 +268,20 @@ export async function POST(req: Request) {
                         throw new NotFoundError(
                             `Crackling lot ${parsed.crackling.ckLotNo} not found`,
                             { ckLotNo: parsed.crackling.ckLotNo },
+                        )
+                    }
+
+                    const duplicateBatchOnLot = existingBatchCkSources.some(
+                        (s) => s.ckLotNo === existingCk.ckLotNo,
+                    )
+                    if (duplicateBatchOnLot) {
+                        throw new ConflictError(
+                            `Batch ${parsed.batchNo} is already a source on crackling lot ${existingCk.ckLotNo}`,
+                            'DUPLICATE_SOURCE',
+                            {
+                                ckLotNo: existingCk.ckLotNo,
+                                batchNo: parsed.batchNo,
+                            },
                         )
                     }
 
