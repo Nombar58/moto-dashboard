@@ -7,8 +7,6 @@ import { IconActionButton, PrintA4Frame } from '@/components/erp'
 import {
     formatDateIsoDisplay,
     formatKg,
-    formatThb,
-    round2,
     type RcvGroupRow,
     type SelectOption,
 } from './store-utils'
@@ -129,9 +127,7 @@ export function ReceivingSlipPrintModal({
                                                 {sup.supplierName}
                                             </div>
                                             <div className="font-mono text-[11px] tabular-nums text-gray-600">
-                                                {formatKg(sup.billedKg)} kg ·{' '}
-                                                {formatThb(sup.totalValueThb)}{' '}
-                                                THB
+                                                {formatKg(sup.billedKg)} kg
                                                 {sup.province
                                                     ? ` · ${sup.province}`
                                                     : ''}
@@ -187,14 +183,6 @@ export function ReceivingSlipPrintModal({
                                     {formatKg(selected.totalNetKg)} kg
                                 </span>
                             </div>
-                            <div>
-                                <span className="text-gray-500">
-                                    มูลค่ารวมทั้งสิ้น:{' '}
-                                </span>
-                                <span className="font-bold text-primary">
-                                    {formatThb(selected.totalValueThb)} THB
-                                </span>
-                            </div>
                         </div>
                     </div>
 
@@ -212,16 +200,13 @@ export function ReceivingSlipPrintModal({
                                     วัตถุดิบ (Raw Material)
                                 </th>
                                 <th className="border border-gray-300 px-2.5 py-2">
-                                    ผู้ขาย / ราคา (THB)
+                                    ผู้ขาย (Supplier)
                                 </th>
                                 <th className="border border-gray-300 px-2.5 py-2 text-right">
                                     Gross / Tare (kg)
                                 </th>
                                 <th className="border border-gray-300 px-2.5 py-2 text-right">
                                     Net (kg)
-                                </th>
-                                <th className="border border-gray-300 px-2.5 py-2 text-right">
-                                    จำนวนเงิน (THB)
                                 </th>
                                 <th className="border border-gray-300 px-2.5 py-2">
                                     ห้องเย็น
@@ -230,15 +215,6 @@ export function ReceivingSlipPrintModal({
                         </thead>
                         <tbody>
                             {selected.lots.map((lot, idx) => {
-                                const lotTotalThb = round2(
-                                    lot.suppliers.reduce(
-                                        (sum, s) =>
-                                            sum +
-                                            Number(s.billedKg ?? 0) *
-                                                Number(s.unitPrice ?? 0),
-                                        0,
-                                    ),
-                                )
                                 const cabinetsLabel =
                                     lot.coldPutAways.length > 0
                                         ? lot.coldPutAways
@@ -274,8 +250,7 @@ export function ReceivingSlipPrintModal({
                                             {lot.suppliers.map((s) => (
                                                 <div key={s.id}>
                                                     {s.supplierCode}:{' '}
-                                                    {formatKg(s.billedKg)} kg ×{' '}
-                                                    {formatThb(s.unitPrice)}
+                                                    {formatKg(s.billedKg)} kg
                                                 </div>
                                             ))}
                                         </td>
@@ -285,9 +260,6 @@ export function ReceivingSlipPrintModal({
                                         </td>
                                         <td className="border border-gray-300 px-2.5 py-2 text-right font-mono font-semibold tabular-nums text-gray-900">
                                             {formatKg(lot.netKg)}
-                                        </td>
-                                        <td className="border border-gray-300 px-2.5 py-2 text-right font-mono font-semibold tabular-nums text-gray-900">
-                                            {formatThb(lotTotalThb)}
                                         </td>
                                         <td className="border border-gray-300 px-2.5 py-2 font-mono text-[11px] tabular-nums text-gray-700">
                                             {cabinetsLabel}
@@ -310,9 +282,6 @@ export function ReceivingSlipPrintModal({
                                 </td>
                                 <td className="border border-gray-300 px-2.5 py-2 text-right font-mono tabular-nums">
                                     {formatKg(selected.totalNetKg)} kg
-                                </td>
-                                <td className="border border-gray-300 px-2.5 py-2 text-right font-mono tabular-nums">
-                                    {formatThb(selected.totalValueThb)}
                                 </td>
                                 <td className="border border-gray-300 px-2.5 py-2 text-right font-mono text-[11px] tabular-nums">
                                     คงเหลือ{' '}

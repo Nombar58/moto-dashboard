@@ -247,8 +247,11 @@ describe('Store RM Receiving RCV Grouping & A4 Slip Print UI', () => {
             screen.getAllByText('RM-260731-01').length,
         ).toBeGreaterThanOrEqual(2)
         expect(screen.getByText('RM-260731-02')).toBeInTheDocument()
-        expect(screen.getByText('43,450.00 THB')).toBeInTheDocument()
+        expect(screen.getAllByText('3,400 kg').length).toBeGreaterThanOrEqual(2)
         expect(screen.getByText(/CS-001 · Cold Room A1/)).toBeInTheDocument()
+        expect(container.textContent).not.toContain('มูลค่ารวมทั้งสิ้น')
+        expect(container.textContent).not.toContain('จำนวนเงิน')
+        expect(container.textContent).not.toContain('THB')
         expect(container.textContent).not.toMatch(EMOJI_REGEX)
 
         // Switch RCV via selector dropdown -> RCV-260801-001
@@ -260,7 +263,9 @@ describe('Store RM Receiving RCV Grouping & A4 Slip Print UI', () => {
             screen.getByText('ใบรับวัตถุดิบ (RECEIVING SLIP) · RCV-260801-001'),
         ).toBeInTheDocument()
         expect(screen.getByText('RM-260801-01')).toBeInTheDocument()
-        expect(screen.getByText('12,000.00 THB')).toBeInTheDocument()
+        expect(screen.getAllByText('1,000 kg').length).toBeGreaterThanOrEqual(2)
+        expect(container.textContent).not.toContain('มูลค่ารวมทั้งสิ้น')
+        expect(container.textContent).not.toContain('จำนวนเงิน')
 
         fireEvent.click(
             screen.getByRole('button', { name: 'Close Print Preview' }),
