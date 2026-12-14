@@ -1547,6 +1547,8 @@ async function getPlanningDashboard(
         consolidations,
         unconsolidatedPutAways,
         activeReceivings,
+        requisitionIssues,
+        requisitionReturns,
     ] = await Promise.all([
         prisma.productionPlanItem.findMany({
             select: {
@@ -1589,6 +1591,12 @@ async function getPlanningDashboard(
         prisma.receiving.findMany({
             where: { remainingKg: { gt: 0 } },
             select: { remainingKg: true },
+        }),
+        prisma.requisitionIssue.findMany({
+            select: { issuedAt: true, kg: true },
+        }),
+        prisma.requisitionReturn.findMany({
+            select: { at: true, kg: true },
         }),
     ])
 
@@ -1688,6 +1696,16 @@ async function getPlanningDashboard(
         totalActualOilKg = round3(totalActualOilKg + oil)
         const entry = getPeriod(formatBangkokYm(new Date(fg.endedAt)))
         entry.actualOilKg = round3(entry.actualOilKg + oil)
+    }
+
+    for (const issue of requisitionIssues) {
+        const entry = getPeriod(formatBangkokYm(new Date(issue.issuedAt)))
+        entry.actualRmKg = round3(entry.actualRmKg + Number(issue.kg))
+    }
+
+    for (const ret of requisitionReturns) {
+        const entry = getPeriod(formatBangkokYm(new Date(ret.at)))
+        entry.actualRmKg = round3(entry.actualRmKg - Number(ret.kg))
     }
 
     const planVsActualPct =

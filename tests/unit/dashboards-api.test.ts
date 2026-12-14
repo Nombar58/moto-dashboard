@@ -1053,6 +1053,38 @@ describe('Executive & Department Dashboards Service and APIs', () => {
             expect(dto.kpis.rmShortage7dKg).toBeGreaterThan(0)
             expect(dto.kpis.rmShortage30dKg).toBeGreaterThanOrEqual(dto.kpis.rmShortage7dKg)
             expect(dto.kpis.procurementPlannedKg).toBe(12000)
+
+            const totalSeriesActualRmKg = dto.planVsActualSeries.reduce(
+                (sum, pt) => sum + pt.actualRmKg,
+                0,
+            )
+            expect(totalSeriesActualRmKg).toBe(192130)
+            expect(
+                dto.planVsActualSeries.some((pt) => pt.actualRmKg > 0),
+            ).toBe(true)
+
+            // Verify RequisitionReturns are subtracted from actualRmKg in the matching period
+            dbState.requisitionReturns.push({
+                id: 9001,
+                requisitionNo: 'RQ-260610-01',
+                at: new Date('2026-06-10T10:00:00+07:00'),
+                lotNo: 'RM-260610-01',
+                cabinetCode: 'CS-001',
+                kg: new Prisma.Decimal(130),
+            })
+            const afterReturnDto = await getDepartmentDashboardData(
+                mockPrisma as any,
+                'planning',
+                { now: new Date('2026-12-10T10:00:00+07:00') },
+            )
+            if (afterReturnDto.department !== 'planning')
+                throw new Error('Wrong dept')
+            const afterTotalActualRmKg =
+                afterReturnDto.planVsActualSeries.reduce(
+                    (sum, pt) => sum + pt.actualRmKg,
+                    0,
+                )
+            expect(afterTotalActualRmKg).toBe(192000)
         })
 
         it('returns store dashboard with CS-001..003, pending RQ, and strict Head-of-FIFO queue', async () => {
