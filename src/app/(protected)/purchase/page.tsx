@@ -55,6 +55,7 @@ interface CustomerRow {
     _count?: {
         salesOrders: number
         deliveries: number
+        coaCertificates?: number
     }
 }
 
@@ -143,6 +144,31 @@ const SO_STATUS_OPTIONS: SelectOption[] = [
     { value: 'CLOSED', label: 'CLOSED' },
     { value: 'CANCELLED', label: 'CANCELLED' },
 ]
+
+function extractApiErrorMessage(
+    payload: {
+        error?: {
+            message?: string
+            details?: unknown
+        }
+    } | null | undefined,
+    fallback: string,
+): string {
+    const details = payload?.error?.details
+    if (Array.isArray(details) && details.length > 0) {
+        const detailMessage = details
+            .map((issue) =>
+                issue && typeof issue === 'object' && 'message' in issue
+                    ? String((issue as { message?: unknown }).message ?? '').trim()
+                    : '',
+            )
+            .find(Boolean)
+        if (detailMessage) {
+            return detailMessage
+        }
+    }
+    return payload?.error?.message?.trim() || fallback
+}
 
 function formatKg(value: string | number | null | undefined): string {
     const num = Number(value ?? 0)
@@ -326,19 +352,19 @@ export default function PurchasePage() {
 
             if (!soRes.ok || !soJson.ok) {
                 setPageError(
-                    soJson.error?.message ?? 'Failed to load sales orders',
+                    extractApiErrorMessage(soJson, 'Failed to load sales orders'),
                 )
                 return
             }
             if (!custRes.ok || !custJson.ok) {
                 setPageError(
-                    custJson.error?.message ?? 'Failed to load customers',
+                    extractApiErrorMessage(custJson, 'Failed to load customers'),
                 )
                 return
             }
             if (!supRes.ok || !supJson.ok) {
                 setPageError(
-                    supJson.error?.message ?? 'Failed to load suppliers',
+                    extractApiErrorMessage(supJson, 'Failed to load suppliers'),
                 )
                 return
             }
@@ -505,7 +531,7 @@ export default function PurchasePage() {
             const json = await res.json()
             if (!res.ok || !json.ok) {
                 setSoFormError(
-                    json.error?.message ?? 'Failed to create sales order',
+                    extractApiErrorMessage(json, 'Failed to create sales order'),
                 )
                 return
             }
@@ -583,8 +609,10 @@ export default function PurchasePage() {
                     const json = await res.json()
                     if (!res.ok || !json.ok) {
                         setSoFormError(
-                            json.error?.message ??
+                            extractApiErrorMessage(
+                                json,
                                 'Failed to update sales order',
+                            ),
                         )
                         setAuditDialog(null)
                         return
@@ -618,8 +646,10 @@ export default function PurchasePage() {
                     const json = await res.json()
                     if (!res.ok || !json.ok) {
                         setPageError(
-                            json.error?.message ??
+                            extractApiErrorMessage(
+                                json,
                                 'Failed to delete sales order',
+                            ),
                         )
                         setAuditDialog(null)
                         return
@@ -692,7 +722,7 @@ export default function PurchasePage() {
             const json = await res.json()
             if (!res.ok || !json.ok) {
                 setCustFormError(
-                    json.error?.message ?? 'Failed to create customer',
+                    extractApiErrorMessage(json, 'Failed to create customer'),
                 )
                 return
             }
@@ -740,7 +770,10 @@ export default function PurchasePage() {
                     const json = await res.json()
                     if (!res.ok || !json.ok) {
                         setCustFormError(
-                            json.error?.message ?? 'Failed to update customer',
+                            extractApiErrorMessage(
+                                json,
+                                'Failed to update customer',
+                            ),
                         )
                         setAuditDialog(null)
                         return
@@ -774,7 +807,10 @@ export default function PurchasePage() {
                     const json = await res.json()
                     if (!res.ok || !json.ok) {
                         setPageError(
-                            json.error?.message ?? 'Failed to delete customer',
+                            extractApiErrorMessage(
+                                json,
+                                'Failed to delete customer',
+                            ),
                         )
                         setAuditDialog(null)
                         return
@@ -852,7 +888,7 @@ export default function PurchasePage() {
             const json = await res.json()
             if (!res.ok || !json.ok) {
                 setSupFormError(
-                    json.error?.message ?? 'Failed to create supplier',
+                    extractApiErrorMessage(json, 'Failed to create supplier'),
                 )
                 return
             }
@@ -907,7 +943,10 @@ export default function PurchasePage() {
                     const json = await res.json()
                     if (!res.ok || !json.ok) {
                         setSupFormError(
-                            json.error?.message ?? 'Failed to update supplier',
+                            extractApiErrorMessage(
+                                json,
+                                'Failed to update supplier',
+                            ),
                         )
                         setAuditDialog(null)
                         return
@@ -941,7 +980,10 @@ export default function PurchasePage() {
                     const json = await res.json()
                     if (!res.ok || !json.ok) {
                         setPageError(
-                            json.error?.message ?? 'Failed to delete supplier',
+                            extractApiErrorMessage(
+                                json,
+                                'Failed to delete supplier',
+                            ),
                         )
                         setAuditDialog(null)
                         return
@@ -964,7 +1006,9 @@ export default function PurchasePage() {
     const salesOrderColumns = useMemo<ColumnDef<SalesOrderRow>[]>(
         () => [
             {
-                accessorKey: 'soNumber',
+                id: 'soNumber',
+                accessorFn: (row) =>
+                    `${row.soNumber} ${row.customerPoRef ?? ''}`.trim(),
                 header: 'SO No',
                 cell: ({ row }) => (
                     <div className="flex flex-col">
@@ -980,7 +1024,9 @@ export default function PurchasePage() {
                 ),
             },
             {
-                accessorKey: 'customerCode',
+                id: 'customerCode',
+                accessorFn: (row) =>
+                    `${row.customerCode} ${row.customer?.name ?? ''}`.trim(),
                 header: 'Customer',
                 cell: ({ row }) => (
                     <div className="flex flex-col">
@@ -1043,12 +1089,16 @@ export default function PurchasePage() {
                                     className={
                                         variance > 0
                                             ? 'text-[11px] font-semibold text-warning'
-                                            : 'text-[11px] font-semibold text-success'
+                                            : variance < 0
+                                              ? 'text-[11px] font-semibold text-primary'
+                                              : 'text-[11px] font-semibold text-success'
                                     }
                                 >
                                     {variance > 0
                                         ? `-${formatKg(variance)} kg`
-                                        : '0 kg'}
+                                        : variance < 0
+                                          ? `+${formatKg(Math.abs(variance))} kg over`
+                                          : '0 kg'}
                                 </span>
                             </div>
                             <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
@@ -1132,7 +1182,9 @@ export default function PurchasePage() {
                 ),
             },
             {
-                accessorKey: 'name',
+                id: 'name',
+                accessorFn: (row) =>
+                    `${row.name} ${row.taxId ?? ''}`.trim(),
                 header: 'Customer',
                 cell: ({ row }) => (
                     <div className="flex flex-col">
@@ -1148,7 +1200,9 @@ export default function PurchasePage() {
                 ),
             },
             {
-                accessorKey: 'contactName',
+                id: 'contactName',
+                accessorFn: (row) =>
+                    `${row.contactName ?? ''} ${row.phone ?? ''} ${row.email ?? ''}`.trim(),
                 header: 'Contact',
                 cell: ({ row }) => (
                     <div className="flex flex-col text-xs">
@@ -1195,7 +1249,8 @@ export default function PurchasePage() {
                     const customer = row.original
                     const hasDeps =
                         (customer._count?.salesOrders ?? 0) > 0 ||
-                        (customer._count?.deliveries ?? 0) > 0
+                        (customer._count?.deliveries ?? 0) > 0 ||
+                        (customer._count?.coaCertificates ?? 0) > 0
                     return (
                         <div className="flex items-center gap-2">
                             {canWrite && (
@@ -1239,7 +1294,9 @@ export default function PurchasePage() {
                 ),
             },
             {
-                accessorKey: 'name',
+                id: 'name',
+                accessorFn: (row) =>
+                    `${row.name} ${row.taxId ?? ''}`.trim(),
                 header: 'Supplier',
                 cell: ({ row }) => (
                     <div className="flex flex-col">
@@ -1255,7 +1312,9 @@ export default function PurchasePage() {
                 ),
             },
             {
-                accessorKey: 'province',
+                id: 'province',
+                accessorFn: (row) =>
+                    `${row.province ?? ''} ${row.buyerName ?? ''}`.trim(),
                 header: 'Province / Buyer',
                 cell: ({ row }) => (
                     <div className="flex flex-col text-xs">
@@ -1268,6 +1327,7 @@ export default function PurchasePage() {
             },
             {
                 id: 'aliases',
+                accessorFn: (row) => getAliasTags(row).join(' '),
                 header: 'Aliases',
                 enableSorting: false,
                 cell: ({ row }) => {
@@ -1292,7 +1352,9 @@ export default function PurchasePage() {
                 },
             },
             {
-                accessorKey: 'contactName',
+                id: 'contactName',
+                accessorFn: (row) =>
+                    `${row.contactName ?? ''} ${row.phone ?? ''} ${row.email ?? ''}`.trim(),
                 header: 'Contact',
                 cell: ({ row }) => (
                     <div className="flex flex-col text-xs">

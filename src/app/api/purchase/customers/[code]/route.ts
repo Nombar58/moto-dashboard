@@ -127,10 +127,12 @@ export async function DELETE(req: Request, context: RouteContext) {
                 throw new NotFoundError(`Customer ${code} not found`)
             }
 
-            const [salesOrdersCount, deliveriesCount] = await Promise.all([
-                tx.salesOrder.count({ where: { customerCode: code } }),
-                tx.delivery.count({ where: { customerCode: code } }),
-            ])
+            const [salesOrdersCount, deliveriesCount, coaCertificatesCount] =
+                await Promise.all([
+                    tx.salesOrder.count({ where: { customerCode: code } }),
+                    tx.delivery.count({ where: { customerCode: code } }),
+                    tx.coaCertificate.count({ where: { customerCode: code } }),
+                ])
 
             const dependencies: Record<string, number> = {}
             if (salesOrdersCount > 0) {
@@ -139,12 +141,15 @@ export async function DELETE(req: Request, context: RouteContext) {
             if (deliveriesCount > 0) {
                 dependencies.deliveries = deliveriesCount
             }
+            if (coaCertificatesCount > 0) {
+                dependencies.coaCertificates = coaCertificatesCount
+            }
 
             if (Object.keys(dependencies).length > 0) {
                 throw new DomainError(
                     409,
                     'DOWNSTREAM_DEPENDENCY_EXISTS',
-                    `Cannot delete Customer ${code} because SalesOrders or Deliveries reference it`,
+                    `Cannot delete Customer ${code} because SalesOrders, Deliveries, or COA Certificates reference it`,
                     { entityType: 'CUSTOMER', id: code, dependencies },
                 )
             }

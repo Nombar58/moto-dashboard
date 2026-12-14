@@ -8,6 +8,7 @@ export const CUSTOMER_INCLUDE = {
         select: {
             salesOrders: true,
             deliveries: true,
+            coaCertificates: true,
         },
     },
 } satisfies Prisma.CustomerInclude

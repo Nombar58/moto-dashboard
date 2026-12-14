@@ -56,11 +56,15 @@ const { mockPrisma, state } = vi.hoisted(() => {
         const deliveries = Array.from(dbState.deliveries.values()).filter(
             (dn) => dn.customerCode === c.code,
         ).length
+        const coaCertificates = dbState.coaCertificates.filter(
+            (coa) => coa.customerCode === c.code,
+        ).length
         return {
             ...clone(c),
             _count: {
                 salesOrders,
                 deliveries,
+                coaCertificates,
             },
         }
     }
@@ -941,6 +945,32 @@ describe('Menu 4 Purchase APIs', () => {
             expect(delBlocked.status).toBe(409)
             const delBlockedJson = await delBlocked.json()
             expect(delBlockedJson.error.code).toBe('DOWNSTREAM_DEPENDENCY_EXISTS')
+
+            // Guard DELETE when referenced by CoaCertificate
+            state.coaCertificates.push({
+                coaNo: 'COA-261214-01',
+                customerCode: 'CUS-010',
+            })
+            const delBlockedCoa = await customerDelete(
+                makeNextRequest(
+                    'http://localhost/api/purchase/customers/CUS-010',
+                    {
+                        method: 'DELETE',
+                        token: purchaseToken,
+                        body: { reason: 'Cleanup COA customer' },
+                    },
+                ),
+                { params: Promise.resolve({ code: 'CUS-010' }) },
+            )
+            expect(delBlockedCoa.status).toBe(409)
+            const delBlockedCoaJson = await delBlockedCoa.json()
+            expect(delBlockedCoaJson.error.code).toBe(
+                'DOWNSTREAM_DEPENDENCY_EXISTS',
+            )
+            expect(delBlockedCoaJson.error.details.dependencies).toEqual({
+                coaCertificates: 1,
+            })
+            state.coaCertificates.length = 0
 
             // Delete unreferenced CUS-010 succeeds and writes audit log
             const delOk = await customerDelete(

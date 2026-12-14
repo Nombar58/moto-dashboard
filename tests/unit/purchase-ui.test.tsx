@@ -36,6 +36,8 @@ const EXECUTIVE_SESSION: ClientSession = {
 function makePurchaseFetchMock(options?: {
     patchSoError?: string
     patchCustomerError?: string
+    postCustomerZodDetail?: string
+    includeOverDeliveredSo?: boolean
 }) {
     const customersPayload = {
         ok: true,
@@ -108,6 +110,36 @@ function makePurchaseFetchMock(options?: {
                 totalAmount: 190000,
                 _count: { deliveries: 1, planItems: 0 },
             },
+            ...(options?.includeOverDeliveredSo
+                ? [
+                      {
+                          soNumber: 'SO-261215-02',
+                          customerCode: 'CUS-001',
+                          orderDate: '2026-12-15T00:00:00.000Z',
+                          targetDeliveryDate: '2026-12-23T00:00:00.000Z',
+                          customerPoRef: 'PO-OVER-99',
+                          status: 'DELIVERED',
+                          customer: customersPayload.data[0],
+                          lines: [
+                              {
+                                  id: 3,
+                                  productSku: 'TALLOW',
+                                  kg: 1000,
+                                  unitPrice: 35,
+                                  product: {
+                                      sku: 'TALLOW',
+                                      name: 'Refined Beef Tallow',
+                                  },
+                              },
+                          ],
+                          orderedKg: 1000,
+                          deliveredKg: 1500,
+                          varianceKg: -500,
+                          totalAmount: 35000,
+                          _count: { deliveries: 1, planItems: 0 },
+                      },
+                  ]
+                : []),
         ],
     }
 
@@ -153,6 +185,23 @@ function makePurchaseFetchMock(options?: {
                         message:
                             options?.patchCustomerError ??
                             'Customer update failed',
+                    },
+                }),
+                { status: 400 },
+            )
+        }
+        if (
+            url.startsWith('/api/purchase/customers') &&
+            method === 'POST' &&
+            options?.postCustomerZodDetail
+        ) {
+            return new Response(
+                JSON.stringify({
+                    ok: false,
+                    error: {
+                        code: 'VALIDATION_ERROR',
+                        message: 'Validation failed',
+                        details: [{ message: options.postCustomerZodDetail }],
                     },
                 }),
                 { status: 400 },
@@ -306,5 +355,91 @@ describe('Purchase Icon-First UI & A4 Printable SO', () => {
         expect(screen.queryByRole('button', { name: '+ SO' })).toBeNull()
         expect(screen.queryByRole('button', { name: 'Edit SO' })).toBeNull()
         expect(screen.queryByRole('button', { name: 'Delete SO' })).toBeNull()
+    })
+
+    it('filters tables by PO ref, customer name/taxId, and supplier alias, and renders over-delivery variance explicitly', async () => {
+        global.fetch = makePurchaseFetchMock({
+            includeOverDeliveredSo: true,
+        }) as unknown as typeof fetch
+
+        render(
+            <AuthProvider session={PURCHASE_SESSION}>
+                <PurchasePage />
+            </AuthProvider>,
+        )
+
+        expect(await screen.findByText('SO-261214-01')).toBeInTheDocument()
+        expect(screen.getByText('SO-261215-02')).toBeInTheDocument()
+        expect(screen.getByText('+500 kg over')).toBeInTheDocument()
+
+        // Search Sales Orders by PO ref
+        const soSearch = screen.getByPlaceholderText('Search SO-, PO-, CUS-...')
+        fireEvent.change(soSearch, { target: { value: 'PO-OVER-99' } })
+        expect(screen.queryByText('SO-261214-01')).not.toBeInTheDocument()
+        expect(screen.getByText('SO-261215-02')).toBeInTheDocument()
+
+        // Search Sales Orders by customer name
+        fireEvent.change(soSearch, { target: { value: 'Siam Food Oils' } })
+        expect(screen.getByText('SO-261214-01')).toBeInTheDocument()
+
+        // Switch to Customers and search by taxId
+        fireEvent.click(screen.getByRole('tab', { name: /Customers/i }))
+        const custSearch = await screen.findByPlaceholderText(
+            'Search CUS-, name, tax ID...',
+        )
+        fireEvent.change(custSearch, { target: { value: '0105559001122' } })
+        expect(screen.getByText('CUS-001')).toBeInTheDocument()
+        fireEvent.change(custSearch, { target: { value: '9999999999999' } })
+        expect(screen.queryByText('CUS-001')).not.toBeInTheDocument()
+
+        // Switch to Suppliers and search by alias & buyerName
+        fireEvent.click(screen.getByRole('tab', { name: /Suppliers/i }))
+        const supSearch = await screen.findByPlaceholderText(
+            'Search TH-, province, alias...',
+        )
+        fireEvent.change(supSearch, { target: { value: 'MYC South' } })
+        expect(screen.getByText('TH-MYC')).toBeInTheDocument()
+        fireEvent.change(supSearch, { target: { value: 'Kanya' } })
+        expect(screen.getByText('TH-MYC')).toBeInTheDocument()
+        fireEvent.change(supSearch, { target: { value: 'NO-MATCH-ALIAS' } })
+        expect(screen.queryByText('TH-MYC')).not.toBeInTheDocument()
+    })
+
+    it('surfaces Zod details[0].message inside drawer instead of generic Validation failed', async () => {
+        global.fetch = makePurchaseFetchMock({
+            postCustomerZodDetail:
+                'Customer code must match CUS-NNN (e.g. CUS-001)',
+        }) as unknown as typeof fetch
+
+        render(
+            <AuthProvider session={PURCHASE_SESSION}>
+                <PurchasePage />
+            </AuthProvider>,
+        )
+
+        const addCustBtn = await screen.findByRole('button', {
+            name: '+ Customer',
+        })
+        fireEvent.click(addCustBtn)
+
+        expect(await screen.findByText('New Customer')).toBeInTheDocument()
+        fireEvent.change(
+            screen.getByPlaceholderText('Auto-generated if blank'),
+            { target: { value: 'BAD-1' } },
+        )
+        fireEvent.change(
+            screen.getByPlaceholderText('Customer company name'),
+            { target: { value: 'Bad Customer' } },
+        )
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Create Customer' }),
+        )
+
+        expect(
+            await screen.findByText(
+                'Customer code must match CUS-NNN (e.g. CUS-001)',
+            ),
+        ).toBeInTheDocument()
+        expect(screen.queryByText('Validation failed')).not.toBeInTheDocument()
     })
 })
