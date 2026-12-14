@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs'
 import { Prisma, PrismaClient, QaStage, Role, UserStatus } from '@prisma/client'
 import type { DbTx } from '@/lib/db'
 import { signSessionJwt } from '@/lib/auth/jwt'
+import { replayHistoryWorkbookTx } from '@/lib/excel/exporter'
 import {
     parseAuditWorkbook,
     type ParsedAuditWorkbook,
@@ -1502,6 +1503,7 @@ export function createInMemoryPrismaHarness(): InMemoryPrismaHarness {
 
         client.$transaction = async <T>(
             fnOrOps: ((tx: DbTx) => Promise<T>) | Array<Promise<unknown>>,
+            _options?: { maxWait?: number; timeout?: number },
         ): Promise<T> => {
             if (Array.isArray(fnOrOps)) {
                 return (await Promise.all(fnOrOps)) as unknown as T
@@ -1572,18 +1574,8 @@ export function createInMemoryPrismaHarness(): InMemoryPrismaHarness {
             ],
         })
 
-        const roleConfigs: Array<{ role: Role; email: string; fullName: string; department: string }> = [
-            { role: Role.SUPER_ADMIN, email: 'admin@motofood.local', fullName: 'System Admin', department: 'IT' },
-            { role: Role.EXECUTIVE, email: 'exec@motofood.local', fullName: 'Executive Director', department: 'executive' },
-            { role: Role.PLANNER, email: 'planner@motofood.local', fullName: 'Production Planner', department: 'planning' },
-            { role: Role.PURCHASE, email: 'purchase@motofood.local', fullName: 'Purchase Officer', department: 'purchase' },
-            { role: Role.STORE, email: 'store@motofood.local', fullName: 'Store Keeper', department: 'store' },
-            { role: Role.PRODUCTION, email: 'production@motofood.local', fullName: 'Production Lead', department: 'production' },
-            { role: Role.QA, email: 'qa@motofood.local', fullName: 'QA Inspector', department: 'qa' },
-        ]
-
         const usersMap = {} as Record<Role, SeededUserRecord>
-        for (const cfg of roleConfigs) {
+        for (const cfg of ROLE_USER_CONFIGS) {
             const created = await prisma.user.create({
                 data: {
                     email: cfg.email,
@@ -1705,6 +1697,95 @@ export function createInMemoryPrismaHarness(): InMemoryPrismaHarness {
     }
 }
 
+const ROLE_USER_CONFIGS: ReadonlyArray<{
+    role: Role
+    email: string
+    fullName: string
+    department: string
+}> = [
+    { role: Role.SUPER_ADMIN, email: 'admin@motofood.local', fullName: 'System Admin', department: 'IT' },
+    { role: Role.EXECUTIVE, email: 'exec@motofood.local', fullName: 'Executive Director', department: 'executive' },
+    { role: Role.PLANNER, email: 'planner@motofood.local', fullName: 'Production Planner', department: 'planning' },
+    { role: Role.PURCHASE, email: 'purchase@motofood.local', fullName: 'Purchase Officer', department: 'purchase' },
+    { role: Role.STORE, email: 'store@motofood.local', fullName: 'Store Keeper', department: 'store' },
+    { role: Role.PRODUCTION, email: 'production@motofood.local', fullName: 'Production Lead', department: 'production' },
+    { role: Role.QA, email: 'qa@motofood.local', fullName: 'QA Inspector', department: 'qa' },
+]
+
+/**
+ * Prevents accidental destructive resets against a non-test MySQL database.
+ */
+export function assertSafeIntegrationResetEnv(
+    env: NodeJS.ProcessEnv = process.env,
+): void {
+    if (env.ALLOW_INTEGRATION_RESET === '1') {
+        return
+    }
+    const dbUrl = (env.DATABASE_URL ?? '').toLowerCase()
+    if (dbUrl.includes('test')) {
+        return
+    }
+    throw new Error(
+        'Refusing to reset MySQL database under INTEGRATION_MYSQL=1: DATABASE_URL must include "test" or ALLOW_INTEGRATION_RESET=1 must be set',
+    )
+}
+
+/**
+ * Transactionally resets operational, auth, sequence, and master tables and
+ * re-seeds the 26-sheet workbook, FG-OIL/CK-MOIST v1 specs, and 7 active role users.
+ */
+export async function resetAndSeedTargetPrisma(
+    client: PrismaClient,
+): Promise<Record<Role, SeededUserRecord>> {
+    const [workbook, passwordHash] = await Promise.all([
+        loadCachedWorkbook(),
+        getCachedPasswordHash(),
+    ])
+
+    return client.$transaction(
+        async (tx) => {
+            await tx.passwordResetRequest.deleteMany()
+            await tx.auditLog.deleteMany()
+            await tx.documentSequence.deleteMany()
+
+            await replayHistoryWorkbookTx(tx, workbook)
+
+            await tx.qaSpec.deleteMany({
+                where: {
+                    NOT: {
+                        OR: [
+                            { specCode: 'FG-OIL', specVersion: 1 },
+                            { specCode: 'CK-MOIST', specVersion: 1 },
+                        ],
+                    },
+                },
+            })
+
+            await tx.user.updateMany({ data: { createdBy: null } })
+            await tx.user.deleteMany()
+
+            const usersMap = {} as Record<Role, SeededUserRecord>
+            for (const cfg of ROLE_USER_CONFIGS) {
+                const created = await tx.user.create({
+                    data: {
+                        email: cfg.email,
+                        passwordHash,
+                        fullName: cfg.fullName,
+                        role: cfg.role,
+                        department: cfg.department,
+                        status: UserStatus.ACTIVE,
+                        mustChangePassword: false,
+                        tokenVersion: 1,
+                    },
+                })
+                usersMap[cfg.role] = created as SeededUserRecord
+            }
+            return usersMap
+        },
+        { maxWait: 10_000, timeout: 60_000 },
+    )
+}
+
 let sharedHarness: InMemoryPrismaHarness | null = null
 let realMysqlPrisma: PrismaClient | null = null
 
@@ -1734,7 +1815,8 @@ export function getSharedIntegrationPrisma(): PrismaClient {
 }
 
 /**
- * Resets and seeds the shared integration harness (or verifies MySQL seed).
+ * Resets and seeds the shared integration harness (or resets & re-seeds MySQL
+ * when `process.env.INTEGRATION_MYSQL === '1'`, guarded against non-test DBs).
  */
 export async function resetSharedIntegrationHarness(): Promise<{
     prisma: PrismaClient
@@ -1742,16 +1824,9 @@ export async function resetSharedIntegrationHarness(): Promise<{
     signCookieForUser: InMemoryPrismaHarness['signCookieForUser']
 }> {
     if (process.env.INTEGRATION_MYSQL === '1') {
+        assertSafeIntegrationResetEnv(process.env)
         const realPrisma = getOrCreateRealPrisma()
-        const usersList = await realPrisma.user.findMany({
-            where: { status: UserStatus.ACTIVE, deletedAt: null },
-        })
-        const usersMap = {} as Record<Role, SeededUserRecord>
-        for (const u of usersList) {
-            if (!usersMap[u.role]) {
-                usersMap[u.role] = u as SeededUserRecord
-            }
-        }
+        const usersMap = await resetAndSeedTargetPrisma(realPrisma)
         return {
             prisma: realPrisma,
             users: usersMap,
