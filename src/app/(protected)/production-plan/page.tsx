@@ -612,6 +612,16 @@ export default function ProductionPlanPage() {
             setPlanFormError('Each plan item must select a Sales Order')
             return
         }
+        if (
+            planItemsDraft.some(
+                (item) => !item.targetDeliveryDate || !item.plannedBatchDate,
+            )
+        ) {
+            setPlanFormError(
+                'Each plan item requires Deliv. Date and Batch Date',
+            )
+            return
+        }
         if (!editingPlan) {
             void submitPlanCreate()
             return
@@ -620,40 +630,48 @@ export default function ProductionPlanPage() {
             title: `Update ${editingPlan.planNo}`,
             confirmLabel: 'Save Changes',
             onConfirm: async (reason: string) => {
-                const res = await fetch(
-                    `/api/production-plan/plans/${editingPlan.planNo}`,
-                    {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            planDate: `${planDate}T00:00:00.000Z`,
-                            targetYieldPct: Number(planYieldPct),
-                            status: planStatus,
-                            note: planNote.trim() || null,
-                            items: planItemsDraft.map((item) => ({
-                                ...(item.id ? { id: item.id } : {}),
-                                soNumber: item.soNumber,
-                                targetDeliveryDate: `${item.targetDeliveryDate}T00:00:00.000Z`,
-                                plannedBatchDate: `${item.plannedBatchDate}T00:00:00.000Z`,
-                                neededOilKg: Number(item.neededOilKg),
-                                plannedRmKg: Number(item.plannedRmKg),
-                                ...(item.status ? { status: item.status } : {}),
-                            })),
-                            reason,
-                        }),
-                    },
-                )
-                const json = await res.json()
-                if (!res.ok || !json.ok) {
-                    setPlanFormError(
-                        json.error?.message ?? 'Failed to update plan',
+                try {
+                    const res = await fetch(
+                        `/api/production-plan/plans/${editingPlan.planNo}`,
+                        {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                planDate: `${planDate}T00:00:00.000Z`,
+                                targetYieldPct: Number(planYieldPct),
+                                status: planStatus,
+                                note: planNote.trim() || null,
+                                items: planItemsDraft.map((item) => ({
+                                    ...(item.id ? { id: item.id } : {}),
+                                    soNumber: item.soNumber,
+                                    targetDeliveryDate: `${item.targetDeliveryDate}T00:00:00.000Z`,
+                                    plannedBatchDate: `${item.plannedBatchDate}T00:00:00.000Z`,
+                                    neededOilKg: Number(item.neededOilKg),
+                                    plannedRmKg: Number(item.plannedRmKg),
+                                    ...(item.status
+                                        ? { status: item.status }
+                                        : {}),
+                                })),
+                                reason,
+                            }),
+                        },
                     )
-                    return
+                    const json = await res.json()
+                    if (!res.ok || !json.ok) {
+                        setPlanFormError(
+                            json.error?.message ?? 'Failed to update plan',
+                        )
+                        setAuditDialog(null)
+                        return
+                    }
+                    setAuditDialog(null)
+                    setPlanDrawerOpen(false)
+                    setActionMessage(`Updated ${editingPlan.planNo}`)
+                    await loadAll()
+                } catch {
+                    setPlanFormError('Network error while updating plan')
+                    setAuditDialog(null)
                 }
-                setAuditDialog(null)
-                setPlanDrawerOpen(false)
-                setActionMessage(`Updated ${editingPlan.planNo}`)
-                await loadAll()
             },
         })
     }
@@ -663,25 +681,30 @@ export default function ProductionPlanPage() {
             title: `Delete ${plan.planNo}`,
             confirmLabel: 'Delete Plan',
             onConfirm: async (reason: string) => {
-                const res = await fetch(
-                    `/api/production-plan/plans/${plan.planNo}`,
-                    {
-                        method: 'DELETE',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ reason }),
-                    },
-                )
-                const json = await res.json()
-                if (!res.ok || !json.ok) {
-                    setPageError(
-                        json.error?.message ?? 'Failed to delete plan',
+                try {
+                    const res = await fetch(
+                        `/api/production-plan/plans/${plan.planNo}`,
+                        {
+                            method: 'DELETE',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ reason }),
+                        },
                     )
+                    const json = await res.json()
+                    if (!res.ok || !json.ok) {
+                        setPageError(
+                            json.error?.message ?? 'Failed to delete plan',
+                        )
+                        setAuditDialog(null)
+                        return
+                    }
                     setAuditDialog(null)
-                    return
+                    setActionMessage(`Deleted ${plan.planNo}`)
+                    await loadAll()
+                } catch {
+                    setPageError('Network error while deleting plan')
+                    setAuditDialog(null)
                 }
-                setAuditDialog(null)
-                setActionMessage(`Deleted ${plan.planNo}`)
-                await loadAll()
             },
         })
     }
@@ -693,36 +716,44 @@ export default function ProductionPlanPage() {
             title: `Remove ${item.soNumber} from ${item.planNo}`,
             confirmLabel: 'Remove Item',
             onConfirm: async (reason: string) => {
-                const remaining = parentPlan.items
-                    .filter((i) => i.id !== item.id)
-                    .map((i) => ({
-                        id: i.id,
-                        soNumber: i.soNumber,
-                        targetDeliveryDate: i.targetDeliveryDate,
-                        plannedBatchDate: i.plannedBatchDate,
-                        neededOilKg: Number(i.neededOilKg),
-                        plannedRmKg: Number(i.plannedRmKg),
-                        status: i.status,
-                    }))
-                const res = await fetch(
-                    `/api/production-plan/plans/${item.planNo}`,
-                    {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ items: remaining, reason }),
-                    },
-                )
-                const json = await res.json()
-                if (!res.ok || !json.ok) {
-                    setPageError(
-                        json.error?.message ?? 'Failed to remove plan item',
+                try {
+                    const remaining = parentPlan.items
+                        .filter((i) => i.id !== item.id)
+                        .map((i) => ({
+                            id: i.id,
+                            soNumber: i.soNumber,
+                            targetDeliveryDate: i.targetDeliveryDate,
+                            plannedBatchDate: i.plannedBatchDate,
+                            neededOilKg: Number(i.neededOilKg),
+                            plannedRmKg: Number(i.plannedRmKg),
+                            status: i.status,
+                        }))
+                    const res = await fetch(
+                        `/api/production-plan/plans/${item.planNo}`,
+                        {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ items: remaining, reason }),
+                        },
                     )
+                    const json = await res.json()
+                    if (!res.ok || !json.ok) {
+                        setPageError(
+                            json.error?.message ??
+                                'Failed to remove plan item',
+                        )
+                        setAuditDialog(null)
+                        return
+                    }
                     setAuditDialog(null)
-                    return
+                    setActionMessage(
+                        `Removed item #${item.id} from ${item.planNo}`,
+                    )
+                    await loadAll()
+                } catch {
+                    setPageError('Network error while removing plan item')
+                    setAuditDialog(null)
                 }
-                setAuditDialog(null)
-                setActionMessage(`Removed item #${item.id} from ${item.planNo}`)
-                await loadAll()
             },
         })
     }
@@ -800,31 +831,39 @@ export default function ProductionPlanPage() {
             title: `Update RM Order #${editingProc.id}`,
             confirmLabel: 'Save Changes',
             onConfirm: async (reason: string) => {
-                const res = await fetch('/api/production-plan/procurement', {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        id: editingProc.id,
-                        rawMaterialSku: procRmSku,
-                        supplierCode: procSupplierCode || null,
-                        expectedArrivalDate: `${procArrivalDate}T00:00:00.000Z`,
-                        plannedKg: Number(procPlannedKg),
-                        status: procStatus,
-                        reason,
-                    }),
-                })
-                const json = await res.json()
-                if (!res.ok || !json.ok) {
+                try {
+                    const res = await fetch('/api/production-plan/procurement', {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            id: editingProc.id,
+                            rawMaterialSku: procRmSku,
+                            supplierCode: procSupplierCode || null,
+                            expectedArrivalDate: `${procArrivalDate}T00:00:00.000Z`,
+                            plannedKg: Number(procPlannedKg),
+                            status: procStatus,
+                            reason,
+                        }),
+                    })
+                    const json = await res.json()
+                    if (!res.ok || !json.ok) {
+                        setProcFormError(
+                            json.error?.message ??
+                                'Failed to update RM procurement',
+                        )
+                        setAuditDialog(null)
+                        return
+                    }
+                    setAuditDialog(null)
+                    setProcDrawerOpen(false)
+                    setActionMessage(`Updated RM Order #${editingProc.id}`)
+                    await loadAll()
+                } catch {
                     setProcFormError(
-                        json.error?.message ??
-                            'Failed to update RM procurement',
+                        'Network error while updating RM procurement',
                     )
-                    return
+                    setAuditDialog(null)
                 }
-                setAuditDialog(null)
-                setProcDrawerOpen(false)
-                setActionMessage(`Updated RM Order #${editingProc.id}`)
-                await loadAll()
             },
         })
     }
@@ -834,23 +873,28 @@ export default function ProductionPlanPage() {
             title: `Delete RM Order #${proc.id}`,
             confirmLabel: 'Delete Order',
             onConfirm: async (reason: string) => {
-                const res = await fetch('/api/production-plan/procurement', {
-                    method: 'DELETE',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ id: proc.id, reason }),
-                })
-                const json = await res.json()
-                if (!res.ok || !json.ok) {
-                    setPageError(
-                        json.error?.message ??
-                            'Failed to delete RM procurement',
-                    )
+                try {
+                    const res = await fetch('/api/production-plan/procurement', {
+                        method: 'DELETE',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ id: proc.id, reason }),
+                    })
+                    const json = await res.json()
+                    if (!res.ok || !json.ok) {
+                        setPageError(
+                            json.error?.message ??
+                                'Failed to delete RM procurement',
+                        )
+                        setAuditDialog(null)
+                        return
+                    }
                     setAuditDialog(null)
-                    return
+                    setActionMessage(`Deleted RM Order #${proc.id}`)
+                    await loadAll()
+                } catch {
+                    setPageError('Network error while deleting RM procurement')
+                    setAuditDialog(null)
                 }
-                setAuditDialog(null)
-                setActionMessage(`Deleted RM Order #${proc.id}`)
-                await loadAll()
             },
         })
     }
@@ -1369,13 +1413,6 @@ export default function ProductionPlanPage() {
                     tone="primary"
                 />
                 <KpiMetricCard
-                    icon={<PiCylinderDuotone />}
-                    label="Ready Oil"
-                    value={formatKg(summary?.readyOilKg ?? 0)}
-                    unit="kg"
-                    tone="success"
-                />
-                <KpiMetricCard
                     icon={<PiSnowflakeDuotone />}
                     label="RM Stock"
                     value={formatKg(summary?.currentRmStockKg ?? 0)}
@@ -1388,6 +1425,17 @@ export default function ProductionPlanPage() {
                     value={formatKg(shortageKg)}
                     unit="kg"
                     tone={shortageKg > 0 ? 'danger' : 'success'}
+                />
+                <KpiMetricCard
+                    icon={<PiFactoryDuotone />}
+                    label="Batches Needed"
+                    value={simulation?.estimatedBatches ?? 0}
+                    unit="batches"
+                    tone={
+                        (simulation?.estimatedBatches ?? 0) > 0
+                            ? 'warning'
+                            : 'success'
+                    }
                 />
             </div>
 
@@ -1468,7 +1516,19 @@ export default function ProductionPlanPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">
-                        <div className="flex items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 dark:border-gray-700 dark:bg-gray-900">
+                        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 dark:border-gray-700 dark:bg-gray-900">
+                            <div className="inline-flex items-center gap-1 text-xs">
+                                <PiCylinderDuotone
+                                    aria-hidden="true"
+                                    className="text-sm text-success"
+                                />
+                                <span className="text-gray-500">
+                                    Ready Oil:{' '}
+                                </span>
+                                <span className="font-mono font-bold tabular-nums text-success">
+                                    {formatKg(summary?.readyOilKg ?? 0)} kg
+                                </span>
+                            </div>
                             <div className="text-xs">
                                 <span className="text-gray-500">Net Oil: </span>
                                 <span className="font-mono font-bold tabular-nums text-gray-900 dark:text-gray-100">
@@ -1476,12 +1536,6 @@ export default function ProductionPlanPage() {
                                         simulation?.netOilToProduceKg ?? 0,
                                     )}{' '}
                                     kg
-                                </span>
-                            </div>
-                            <div className="text-xs">
-                                <span className="text-gray-500">Batches: </span>
-                                <span className="font-mono font-bold tabular-nums text-primary">
-                                    {simulation?.estimatedBatches ?? 0}
                                 </span>
                             </div>
                             <div className="text-xs">
@@ -1713,97 +1767,180 @@ export default function ProductionPlanPage() {
                                         )}
                                     </div>
                                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                        <Select<SelectOption>
-                                            size="sm"
-                                            isDisabled={locked}
-                                            options={soOptions}
-                                            value={
-                                                soOptions.find(
-                                                    (o) =>
-                                                        o.value ===
-                                                        item.soNumber,
-                                                ) ?? null
-                                            }
-                                            onChange={(opt) => {
-                                                if (!opt) return
-                                                setPlanItemsDraft((prev) =>
-                                                    prev.map((row, i) =>
-                                                        i === idx
-                                                            ? {
-                                                                  ...row,
-                                                                  soNumber:
-                                                                      opt.value,
-                                                              }
-                                                            : row,
-                                                    ),
-                                                )
-                                            }}
-                                        />
-                                        <Input
-                                            size="sm"
-                                            type="date"
-                                            disabled={locked}
-                                            className="font-mono tabular-nums"
-                                            value={item.plannedBatchDate}
-                                            onChange={(e) =>
-                                                setPlanItemsDraft((prev) =>
-                                                    prev.map((row, i) =>
-                                                        i === idx
-                                                            ? {
-                                                                  ...row,
-                                                                  plannedBatchDate:
-                                                                      e.target
-                                                                          .value,
-                                                              }
-                                                            : row,
-                                                    ),
-                                                )
-                                            }
-                                        />
-                                        <Input
-                                            size="sm"
-                                            type="number"
-                                            disabled={locked}
-                                            placeholder="Oil kg"
-                                            className="font-mono tabular-nums"
-                                            value={item.neededOilKg}
-                                            onChange={(e) =>
-                                                setPlanItemsDraft((prev) =>
-                                                    prev.map((row, i) =>
-                                                        i === idx
-                                                            ? {
-                                                                  ...row,
-                                                                  neededOilKg:
-                                                                      e.target
-                                                                          .value,
-                                                              }
-                                                            : row,
-                                                    ),
-                                                )
-                                            }
-                                        />
-                                        <Input
-                                            size="sm"
-                                            type="number"
-                                            disabled={locked}
-                                            placeholder="RM kg"
-                                            className="font-mono tabular-nums"
-                                            value={item.plannedRmKg}
-                                            onChange={(e) =>
-                                                setPlanItemsDraft((prev) =>
-                                                    prev.map((row, i) =>
-                                                        i === idx
-                                                            ? {
-                                                                  ...row,
-                                                                  plannedRmKg:
-                                                                      e.target
-                                                                          .value,
-                                                              }
-                                                            : row,
-                                                    ),
-                                                )
-                                            }
-                                        />
+                                        <div className="sm:col-span-2">
+                                            <label
+                                                htmlFor={`plan-item-so-${idx}`}
+                                                className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-gray-500"
+                                            >
+                                                SO
+                                            </label>
+                                            <Select<SelectOption>
+                                                inputId={`plan-item-so-${idx}`}
+                                                size="sm"
+                                                isDisabled={locked}
+                                                options={soOptions}
+                                                value={
+                                                    soOptions.find(
+                                                        (o) =>
+                                                            o.value ===
+                                                            item.soNumber,
+                                                    ) ?? null
+                                                }
+                                                onChange={(opt) => {
+                                                    const nextSo =
+                                                        opt?.value ?? ''
+                                                    const matchedSo =
+                                                        options.salesOrders.find(
+                                                            (so) =>
+                                                                so.soNumber ===
+                                                                nextSo,
+                                                        )
+                                                    setPlanItemsDraft((prev) =>
+                                                        prev.map((row, i) =>
+                                                            i === idx
+                                                                ? {
+                                                                      ...row,
+                                                                      soNumber:
+                                                                          nextSo,
+                                                                      targetDeliveryDate:
+                                                                          matchedSo
+                                                                              ? toDateInputValue(
+                                                                                    matchedSo.targetDeliveryDate,
+                                                                                )
+                                                                              : '',
+                                                                  }
+                                                                : row,
+                                                        ),
+                                                    )
+                                                }}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label
+                                                htmlFor={`plan-item-deliv-${idx}`}
+                                                className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-gray-500"
+                                            >
+                                                Deliv. Date
+                                            </label>
+                                            <Input
+                                                id={`plan-item-deliv-${idx}`}
+                                                size="sm"
+                                                type="date"
+                                                disabled={locked}
+                                                className="font-mono tabular-nums"
+                                                value={item.targetDeliveryDate}
+                                                onChange={(e) =>
+                                                    setPlanItemsDraft((prev) =>
+                                                        prev.map((row, i) =>
+                                                            i === idx
+                                                                ? {
+                                                                      ...row,
+                                                                      targetDeliveryDate:
+                                                                          e
+                                                                              .target
+                                                                              .value,
+                                                                  }
+                                                                : row,
+                                                        ),
+                                                    )
+                                                }
+                                            />
+                                        </div>
+                                        <div>
+                                            <label
+                                                htmlFor={`plan-item-batch-${idx}`}
+                                                className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-gray-500"
+                                            >
+                                                Batch Date
+                                            </label>
+                                            <Input
+                                                id={`plan-item-batch-${idx}`}
+                                                size="sm"
+                                                type="date"
+                                                disabled={locked}
+                                                className="font-mono tabular-nums"
+                                                value={item.plannedBatchDate}
+                                                onChange={(e) =>
+                                                    setPlanItemsDraft((prev) =>
+                                                        prev.map((row, i) =>
+                                                            i === idx
+                                                                ? {
+                                                                      ...row,
+                                                                      plannedBatchDate:
+                                                                          e
+                                                                              .target
+                                                                              .value,
+                                                                  }
+                                                                : row,
+                                                        ),
+                                                    )
+                                                }
+                                            />
+                                        </div>
+                                        <div>
+                                            <label
+                                                htmlFor={`plan-item-oil-${idx}`}
+                                                className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-gray-500"
+                                            >
+                                                Oil kg
+                                            </label>
+                                            <Input
+                                                id={`plan-item-oil-${idx}`}
+                                                size="sm"
+                                                type="number"
+                                                disabled={locked}
+                                                placeholder="Oil kg"
+                                                className="font-mono tabular-nums"
+                                                value={item.neededOilKg}
+                                                onChange={(e) =>
+                                                    setPlanItemsDraft((prev) =>
+                                                        prev.map((row, i) =>
+                                                            i === idx
+                                                                ? {
+                                                                      ...row,
+                                                                      neededOilKg:
+                                                                          e
+                                                                              .target
+                                                                              .value,
+                                                                  }
+                                                                : row,
+                                                        ),
+                                                    )
+                                                }
+                                            />
+                                        </div>
+                                        <div>
+                                            <label
+                                                htmlFor={`plan-item-rm-${idx}`}
+                                                className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-gray-500"
+                                            >
+                                                RM kg
+                                            </label>
+                                            <Input
+                                                id={`plan-item-rm-${idx}`}
+                                                size="sm"
+                                                type="number"
+                                                disabled={locked}
+                                                placeholder="RM kg"
+                                                className="font-mono tabular-nums"
+                                                value={item.plannedRmKg}
+                                                onChange={(e) =>
+                                                    setPlanItemsDraft((prev) =>
+                                                        prev.map((row, i) =>
+                                                            i === idx
+                                                                ? {
+                                                                      ...row,
+                                                                      plannedRmKg:
+                                                                          e
+                                                                              .target
+                                                                              .value,
+                                                                  }
+                                                                : row,
+                                                        ),
+                                                    )
+                                                }
+                                            />
+                                        </div>
                                     </div>
                                 </div>
                             )
