@@ -1,0 +1,2442 @@
+'use client'
+
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import type { ColumnDef } from '@tanstack/react-table'
+import {
+    PiArrowUUpLeftDuotone,
+    PiArrowsClockwiseDuotone,
+    PiArrowsLeftRightDuotone,
+    PiCylinderDuotone,
+    PiPackageDuotone,
+    PiPencilSimpleDuotone,
+    PiPlusCircleDuotone,
+    PiQueueDuotone,
+    PiScalesDuotone,
+    PiSnowflakeDuotone,
+    PiTrashDuotone,
+    PiTruckDuotone,
+    PiWarehouseDuotone,
+    PiXDuotone,
+} from 'react-icons/pi'
+import Alert from '@/components/ui/Alert'
+import Button from '@/components/ui/Button'
+import Input from '@/components/ui/Input'
+import Select from '@/components/ui/Select'
+import Tabs from '@/components/ui/Tabs'
+import Tag from '@/components/ui/Tag'
+import { Form, FormItem } from '@/components/ui/Form'
+import {
+    AuditReasonDialog,
+    CrudSlideDrawer,
+    ErpDataTable,
+    IconActionButton,
+    KpiMetricCard,
+    StatusPill,
+    type StatusPillType,
+} from '@/components/erp'
+import SessionContext from '@/components/auth/AuthProvider/SessionContext'
+
+type StoreTabKey =
+    | 'receiving'
+    | 'cold-storage'
+    | 'issues-returns'
+    | 'tank-put-away'
+    | 'packaging'
+    | 'deliveries'
+
+interface RawMaterialOption {
+    sku: string
+    name: string
+    category: string
+}
+
+interface SupplierOption {
+    code: string
+    name: string
+    province?: string | null
+}
+
+interface ReceivingSupplierRow {
+    id: number
+    lotNo: string
+    supplierCode: string
+    billedKg: string | number
+    unitPrice: string | number
+    supplier?: {
+        code: string
+        name: string
+    } | null
+}
+
+interface ColdPutAwayRow {
+    id: number
+    at: string
+    lotNo: string
+    cabinetCode: string
+    kg: string | number
+    cabinet?: {
+        code: string
+        name: string
+        room: string
+    } | null
+}
+
+interface ReceivingRow {
+    lotNo: string
+    receivingNo: string
+    receivedAt: string
+    rawMaterialSku: string
+    vehicleNo: string | null
+    grossKg: string | number
+    tareKg: string | number
+    netKg: string | number
+    remainingKg: string | number
+    note: string | null
+    rawMaterial?: {
+        sku: string
+        name: string
+        category?: string
+    } | null
+    suppliers: ReceivingSupplierRow[]
+    coldPutAways: ColdPutAwayRow[]
+    _count?: {
+        requisitionIssues: number
+        requisitionReturns: number
+    }
+}
+
+interface ColdCabinetSummary {
+    code: string
+    name: string
+    room: string
+    minTempC: string | number
+    maxTempC: string | number
+    status: string
+    storedKg: number
+    activeLotCount: number
+    headOfFifoLotNo: string | null
+}
+
+interface ColdLotRow extends ReceivingRow {
+    putAwayTotalKg: number
+    unstoredKg: number
+    cabinetCodes: string[]
+    isHeadOfFifo: boolean
+}
+
+interface RequisitionIssueRow {
+    id: number
+    requisitionNo: string
+    round: number
+    issuedAt: string
+    lotNo: string
+    cabinetCode: string
+    kg: string | number
+    requisition?: {
+        requisitionNo: string
+        rawMaterialSku: string
+        rawMaterial?: { sku: string; name: string } | null
+    } | null
+    receiving?: {
+        lotNo: string
+        receivingNo: string
+        receivedAt: string
+    } | null
+    cabinet?: {
+        code: string
+        name: string
+        room: string
+    } | null
+}
+
+interface RequisitionReturnRow {
+    id: number
+    requisitionNo: string
+    at: string
+    lotNo: string
+    cabinetCode: string
+    kg: string | number
+    requisition?: {
+        requisitionNo: string
+        rawMaterialSku: string
+        rawMaterial?: { sku: string; name: string } | null
+    } | null
+    receiving?: {
+        lotNo: string
+        receivingNo: string
+        receivedAt: string
+    } | null
+    cabinet?: {
+        code: string
+        name: string
+        room: string
+    } | null
+}
+
+interface RequisitionRow {
+    requisitionNo: string
+    requestedAt: string
+    neededAt: string
+    rawMaterialSku: string
+    kg: string | number
+    note: string | null
+    rawMaterial?: {
+        sku: string
+        name: string
+    } | null
+    issues: RequisitionIssueRow[]
+    returns: RequisitionReturnRow[]
+    batch?: {
+        batchNo: string
+        startedAt: string
+    } | null
+    requestedKg: number
+    issuedKg: number
+    returnedKg: number
+    netIssuedKg: number
+    pendingKg: number
+    nextRound: number
+}
+
+interface DraftSupplierLine {
+    supplierCode: string
+    billedKg: string
+    unitPrice: string
+}
+
+interface SelectOption {
+    value: string
+    label: string
+}
+
+const STORE_EXTENSION_TABS: ReadonlyArray<{
+    key: StoreTabKey
+    label: string
+}> = [
+    { key: 'tank-put-away', label: 'FG Tank Put-Away' },
+    { key: 'packaging', label: 'Packaging' },
+    { key: 'deliveries', label: 'Deliveries' },
+]
+
+function round3(n: number): number {
+    const rounded = Math.round(n * 1000) / 1000
+    return rounded === 0 ? 0 : rounded
+}
+
+function extractApiErrorMessage(
+    payload:
+        | {
+              error?: {
+                  message?: string
+                  details?: unknown
+              }
+          }
+        | null
+        | undefined,
+    fallback: string,
+): string {
+    const details = payload?.error?.details
+    if (Array.isArray(details) && details.length > 0) {
+        const detailMessage = details
+            .map((issue) =>
+                issue && typeof issue === 'object' && 'message' in issue
+                    ? String((issue as { message?: unknown }).message ?? '').trim()
+                    : '',
+            )
+            .find(Boolean)
+        if (detailMessage) {
+            return detailMessage
+        }
+    }
+    return payload?.error?.message?.trim() || fallback
+}
+
+function formatKg(value: string | number | null | undefined): string {
+    const num = Number(value ?? 0)
+    if (!Number.isFinite(num)) {
+        return '0'
+    }
+    return num.toLocaleString('en-US', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 3,
+    })
+}
+
+function formatDateTimeDisplay(value: string | null | undefined): string {
+    if (!value) {
+        return '—'
+    }
+    const d = new Date(value)
+    if (Number.isNaN(d.getTime())) {
+        return '—'
+    }
+    return d.toISOString().slice(0, 16).replace('T', ' ')
+}
+
+function toDateTimeLocalValue(value?: string | Date | null): string {
+    const d = value ? new Date(value) : new Date()
+    if (Number.isNaN(d.getTime())) {
+        return new Date().toISOString().slice(0, 16)
+    }
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function toIsoStringFromLocal(value: string): string {
+    if (!value) {
+        return new Date().toISOString()
+    }
+    const d = new Date(value)
+    return Number.isNaN(d.getTime()) ? value : d.toISOString()
+}
+
+export default function StorePage() {
+    const { session } = useContext(SessionContext)
+    const canWrite =
+        session?.role === 'STORE' || session?.role === 'SUPER_ADMIN'
+
+    const [activeTab, setActiveTab] = useState<StoreTabKey>('receiving')
+    const [loading, setLoading] = useState(true)
+    const [pageError, setPageError] = useState<string | null>(null)
+    const [actionMessage, setActionMessage] = useState<string | null>(null)
+
+    const [receivings, setReceivings] = useState<ReceivingRow[]>([])
+    const [cabinets, setCabinets] = useState<ColdCabinetSummary[]>([])
+    const [coldLots, setColdLots] = useState<ColdLotRow[]>([])
+    const [rawMaterials, setRawMaterials] = useState<RawMaterialOption[]>([])
+    const [suppliers, setSuppliers] = useState<SupplierOption[]>([])
+    const [requisitions, setRequisitions] = useState<RequisitionRow[]>([])
+    const [issues, setIssues] = useState<RequisitionIssueRow[]>([])
+    const [returns, setReturns] = useState<RequisitionReturnRow[]>([])
+
+    // Audit confirmation dialog state
+    const [auditDialog, setAuditDialog] = useState<{
+        title: string
+        confirmLabel: string
+        onConfirm: (reason: string) => Promise<void>
+    } | null>(null)
+    const [auditSubmitting, setAuditSubmitting] = useState(false)
+
+    // Receiving Create/Edit Drawer
+    const [recDrawerOpen, setRecDrawerOpen] = useState(false)
+    const [editingReceiving, setEditingReceiving] =
+        useState<ReceivingRow | null>(null)
+    const [recReceivedAt, setRecReceivedAt] = useState('')
+    const [recRawMaterialSku, setRecRawMaterialSku] = useState('')
+    const [recVehicleNo, setRecVehicleNo] = useState('')
+    const [recGrossKg, setRecGrossKg] = useState('')
+    const [recTareKg, setRecTareKg] = useState('0')
+    const [recNote, setRecNote] = useState('')
+    const [recSuppliersDraft, setRecSuppliersDraft] = useState<
+        DraftSupplierLine[]
+    >([])
+    const [recFormError, setRecFormError] = useState<string | null>(null)
+    const [recSubmitting, setRecSubmitting] = useState(false)
+
+    // Cold Put-Away Drawer
+    const [putAwayDrawerOpen, setPutAwayDrawerOpen] = useState(false)
+    const [putAwayLotNo, setPutAwayLotNo] = useState('')
+    const [putAwayCabinetCode, setPutAwayCabinetCode] = useState('CS-001')
+    const [putAwayAt, setPutAwayAt] = useState('')
+    const [putAwayKg, setPutAwayKg] = useState('')
+    const [putAwayError, setPutAwayError] = useState<string | null>(null)
+    const [putAwaySubmitting, setPutAwaySubmitting] = useState(false)
+
+    // Auto-FIFO Issue Drawer
+    const [issueDrawerOpen, setIssueDrawerOpen] = useState(false)
+    const [issueReqNo, setIssueReqNo] = useState('')
+    const [issueAt, setIssueAt] = useState('')
+    const [issueKg, setIssueKg] = useState('')
+    const [issueSelectedLotNo, setIssueSelectedLotNo] = useState('')
+    const [issueError, setIssueError] = useState<string | null>(null)
+    const [issueSubmitting, setIssueSubmitting] = useState(false)
+
+    // Return Drawer
+    const [returnDrawerOpen, setReturnDrawerOpen] = useState(false)
+    const [returnReqNo, setReturnReqNo] = useState('')
+    const [returnLotNo, setReturnLotNo] = useState('')
+    const [returnCabinetCode, setReturnCabinetCode] = useState('CS-001')
+    const [returnAt, setReturnAt] = useState('')
+    const [returnKg, setReturnKg] = useState('')
+    const [returnError, setReturnError] = useState<string | null>(null)
+    const [returnSubmitting, setReturnSubmitting] = useState(false)
+
+    const loadAll = useCallback(async () => {
+        setLoading(true)
+        setPageError(null)
+        try {
+            const [recRes, coldRes, reqRes] = await Promise.all([
+                fetch('/api/store/receivings?pageSize=200'),
+                fetch('/api/store/cold-put-aways'),
+                fetch('/api/store/requisition-issues'),
+            ])
+
+            const [recJson, coldJson, reqJson] = await Promise.all([
+                recRes.json(),
+                coldRes.json(),
+                reqRes.json(),
+            ])
+
+            if (!recRes.ok || !recJson.ok) {
+                throw new Error(
+                    extractApiErrorMessage(
+                        recJson,
+                        'Failed to load RM receivings',
+                    ),
+                )
+            }
+            if (!coldRes.ok || !coldJson.ok) {
+                throw new Error(
+                    extractApiErrorMessage(
+                        coldJson,
+                        'Failed to load cold storage data',
+                    ),
+                )
+            }
+            if (!reqRes.ok || !reqJson.ok) {
+                throw new Error(
+                    extractApiErrorMessage(
+                        reqJson,
+                        'Failed to load requisition issues',
+                    ),
+                )
+            }
+
+            setReceivings(Array.isArray(recJson.data) ? recJson.data : [])
+            setCabinets(
+                Array.isArray(coldJson.data?.cabinets)
+                    ? coldJson.data.cabinets
+                    : [],
+            )
+            setColdLots(
+                Array.isArray(coldJson.data?.lots) ? coldJson.data.lots : [],
+            )
+            setRawMaterials(
+                Array.isArray(coldJson.data?.rawMaterials)
+                    ? coldJson.data.rawMaterials
+                    : [],
+            )
+            setSuppliers(
+                Array.isArray(coldJson.data?.suppliers)
+                    ? coldJson.data.suppliers
+                    : [],
+            )
+            setRequisitions(
+                Array.isArray(reqJson.data?.requisitions)
+                    ? reqJson.data.requisitions
+                    : [],
+            )
+            setIssues(
+                Array.isArray(reqJson.data?.issues) ? reqJson.data.issues : [],
+            )
+            setReturns(
+                Array.isArray(reqJson.data?.returns) ? reqJson.data.returns : [],
+            )
+        } catch (err) {
+            setPageError(
+                err instanceof Error
+                    ? err.message
+                    : 'Failed to load store workspace',
+            )
+        } finally {
+            setLoading(false)
+        }
+    }, [])
+
+    useEffect(() => {
+        void loadAll()
+    }, [loadAll])
+
+    // Derived KPIs & lookups
+    const headOfFifoSet = useMemo(() => {
+        const set = new Set<string>()
+        for (const lot of coldLots) {
+            if (lot.isHeadOfFifo) {
+                set.add(lot.lotNo)
+            }
+        }
+        return set
+    }, [coldLots])
+
+    const headOfFifoLot = useMemo(
+        () => coldLots.find((lot) => lot.isHeadOfFifo) ?? null,
+        [coldLots],
+    )
+
+    const kpis = useMemo(() => {
+        const totalRemainingKg = round3(
+            receivings.reduce((sum, r) => sum + Number(r.remainingKg ?? 0), 0),
+        )
+        const totalColdStoredKg = round3(
+            cabinets.reduce((sum, cab) => sum + Number(cab.storedKg ?? 0), 0),
+        )
+        const pendingReqs = requisitions.filter((r) => r.pendingKg > 0)
+        const pendingIssueKg = round3(
+            pendingReqs.reduce((sum, r) => sum + Number(r.pendingKg ?? 0), 0),
+        )
+        return {
+            totalRemainingKg,
+            totalColdStoredKg,
+            activeCabinetsCount: cabinets.filter((c) => c.status === 'ACTIVE')
+                .length,
+            pendingReqCount: pendingReqs.length,
+            pendingIssueKg,
+        }
+    }, [receivings, cabinets, requisitions])
+
+    const totalCabinetStoredKg = useMemo(
+        () =>
+            Math.max(
+                1,
+                round3(
+                    cabinets.reduce(
+                        (sum, cab) => sum + Number(cab.storedKg ?? 0),
+                        0,
+                    ),
+                ),
+            ),
+        [cabinets],
+    )
+
+    const rawMaterialOptions = useMemo<SelectOption[]>(
+        () =>
+            rawMaterials.map((rm) => ({
+                value: rm.sku,
+                label: `${rm.sku} — ${rm.name}`,
+            })),
+        [rawMaterials],
+    )
+
+    const supplierOptions = useMemo<SelectOption[]>(
+        () =>
+            suppliers.map((sup) => ({
+                value: sup.code,
+                label: `${sup.code} — ${sup.name}`,
+            })),
+        [suppliers],
+    )
+
+    const activeCabinetOptions = useMemo<SelectOption[]>(
+        () =>
+            cabinets
+                .filter((c) => c.status === 'ACTIVE')
+                .map((c) => ({
+                    value: c.code,
+                    label: `${c.code} (${c.room})`,
+                })),
+        [cabinets],
+    )
+
+    const putAwayLotOptions = useMemo<SelectOption[]>(
+        () =>
+            coldLots
+                .filter((l) => l.unstoredKg > 0)
+                .map((l) => ({
+                    value: l.lotNo,
+                    label: `${l.lotNo} (${l.rawMaterialSku} • Unstored ${formatKg(l.unstoredKg)} kg)`,
+                })),
+        [coldLots],
+    )
+
+    const requisitionOptions = useMemo<SelectOption[]>(
+        () =>
+            requisitions.map((r) => ({
+                value: r.requisitionNo,
+                label: `${r.requisitionNo} (${r.rawMaterialSku} • Pending ${formatKg(r.pendingKg)} kg)`,
+            })),
+        [requisitions],
+    )
+
+    const selectedIssueReq = useMemo(
+        () =>
+            requisitions.find((r) => r.requisitionNo === issueReqNo) ?? null,
+        [requisitions, issueReqNo],
+    )
+
+    const issueOverrideLotOptions = useMemo<SelectOption[]>(() => {
+        if (!selectedIssueReq) {
+            return [{ value: '', label: 'Auto-FIFO (Oldest Remaining Lot)' }]
+        }
+        const skuLots = coldLots.filter(
+            (l) =>
+                l.rawMaterialSku === selectedIssueReq.rawMaterialSku &&
+                Number(l.remainingKg) > 0,
+        )
+        return [
+            { value: '', label: 'Auto-FIFO (Oldest Remaining Lot)' },
+            ...skuLots.map((l) => ({
+                value: l.lotNo,
+                label: `${l.lotNo} (${formatKg(l.remainingKg)} kg${l.isHeadOfFifo ? ' • FIFO HEAD' : ''})`,
+            })),
+        ]
+    }, [coldLots, selectedIssueReq])
+
+    const selectedReturnReq = useMemo(
+        () =>
+            requisitions.find((r) => r.requisitionNo === returnReqNo) ?? null,
+        [requisitions, returnReqNo],
+    )
+
+    const returnLotOptions = useMemo<SelectOption[]>(() => {
+        if (!selectedReturnReq) {
+            return []
+        }
+        const issuedMap = new Map<string, number>()
+        for (const issue of selectedReturnReq.issues) {
+            issuedMap.set(
+                issue.lotNo,
+                round3((issuedMap.get(issue.lotNo) ?? 0) + Number(issue.kg)),
+            )
+        }
+        for (const ret of selectedReturnReq.returns) {
+            issuedMap.set(
+                ret.lotNo,
+                round3((issuedMap.get(ret.lotNo) ?? 0) - Number(ret.kg)),
+            )
+        }
+        return Array.from(issuedMap.entries())
+            .filter(([, netKg]) => netKg > 0)
+            .map(([lotNo, netKg]) => ({
+                value: lotNo,
+                label: `${lotNo} (Net Issued ${formatKg(netKg)} kg)`,
+            }))
+    }, [selectedReturnReq])
+
+    const draftReceivingTotals = useMemo(() => {
+        const gross = Number(recGrossKg) || 0
+        const tare = Number(recTareKg) || 0
+        const netKg = round3(gross - tare)
+        const suppliersSum = round3(
+            recSuppliersDraft.reduce(
+                (sum, row) => sum + (Number(row.billedKg) || 0),
+                0,
+            ),
+        )
+        const diffKg = round3(netKg - suppliersSum)
+        return {
+            netKg,
+            suppliersSum,
+            diffKg,
+            isBalanced: netKg > 0 && Math.abs(diffKg) <= 0.001,
+        }
+    }, [recGrossKg, recTareKg, recSuppliersDraft])
+
+    // ========================================================================
+    // Receiving CRUD Handlers
+    // ========================================================================
+
+    const openCreateReceivingDrawer = () => {
+        setEditingReceiving(null)
+        setRecReceivedAt(toDateTimeLocalValue())
+        setRecRawMaterialSku(rawMaterials[0]?.sku ?? '')
+        setRecVehicleNo('')
+        setRecGrossKg('1050')
+        setRecTareKg('50')
+        setRecNote('')
+        setRecSuppliersDraft([
+            {
+                supplierCode: suppliers[0]?.code ?? '',
+                billedKg: '1000',
+                unitPrice: '12',
+            },
+        ])
+        setRecFormError(null)
+        setRecDrawerOpen(true)
+    }
+
+    const openEditReceivingDrawer = (rec: ReceivingRow) => {
+        setEditingReceiving(rec)
+        setRecReceivedAt(toDateTimeLocalValue(rec.receivedAt))
+        setRecRawMaterialSku(rec.rawMaterialSku)
+        setRecVehicleNo(rec.vehicleNo ?? '')
+        setRecGrossKg(String(rec.grossKg))
+        setRecTareKg(String(rec.tareKg))
+        setRecNote(rec.note ?? '')
+        setRecSuppliersDraft(
+            rec.suppliers.length > 0
+                ? rec.suppliers.map((s) => ({
+                      supplierCode: s.supplierCode,
+                      billedKg: String(s.billedKg),
+                      unitPrice: String(s.unitPrice),
+                  }))
+                : [{ supplierCode: suppliers[0]?.code ?? '', billedKg: '0', unitPrice: '0' }],
+        )
+        setRecFormError(null)
+        setRecDrawerOpen(true)
+    }
+
+    const submitCreateReceiving = async () => {
+        setRecSubmitting(true)
+        setRecFormError(null)
+        try {
+            const res = await fetch('/api/store/receivings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    receivedAt: toIsoStringFromLocal(recReceivedAt),
+                    rawMaterialSku: recRawMaterialSku,
+                    vehicleNo: recVehicleNo.trim() || null,
+                    grossKg: Number(recGrossKg),
+                    tareKg: Number(recTareKg || 0),
+                    note: recNote.trim() || null,
+                    suppliers: recSuppliersDraft.map((s) => ({
+                        supplierCode: s.supplierCode,
+                        billedKg: Number(s.billedKg),
+                        unitPrice: Number(s.unitPrice),
+                    })),
+                }),
+            })
+            const json = await res.json()
+            if (!res.ok || !json.ok) {
+                setRecFormError(
+                    extractApiErrorMessage(json, 'Failed to create receiving'),
+                )
+                return
+            }
+            setRecDrawerOpen(false)
+            setActionMessage(
+                `Created ${json.data.receivingNo} (${json.data.lotNo})`,
+            )
+            await loadAll()
+        } catch {
+            setRecFormError('Network error while creating receiving')
+        } finally {
+            setRecSubmitting(false)
+        }
+    }
+
+    const handleReceivingDrawerSubmit = () => {
+        if (!recRawMaterialSku) {
+            setRecFormError('Raw material SKU is required')
+            return
+        }
+        if (draftReceivingTotals.netKg <= 0) {
+            setRecFormError('Net weight (grossKg - tareKg) must be greater than 0')
+            return
+        }
+        if (recSuppliersDraft.length === 0) {
+            setRecFormError('At least one supplier line is required')
+            return
+        }
+        if (
+            recSuppliersDraft.some(
+                (s) =>
+                    !s.supplierCode ||
+                    !Number.isFinite(Number(s.billedKg)) ||
+                    Number(s.billedKg) <= 0 ||
+                    !Number.isFinite(Number(s.unitPrice)) ||
+                    Number(s.unitPrice) < 0,
+            )
+        ) {
+            setRecFormError(
+                'Each supplier line requires code, billedKg > 0, and unitPrice >= 0',
+            )
+            return
+        }
+        if (!draftReceivingTotals.isBalanced) {
+            setRecFormError(
+                `Supplier billed kg (${formatKg(draftReceivingTotals.suppliersSum)}) must equal Net kg (${formatKg(draftReceivingTotals.netKg)})`,
+            )
+            return
+        }
+
+        if (!editingReceiving) {
+            void submitCreateReceiving()
+            return
+        }
+
+        setAuditDialog({
+            title: `Update ${editingReceiving.lotNo}`,
+            confirmLabel: 'Save Changes',
+            onConfirm: async (reason: string) => {
+                setAuditSubmitting(true)
+                try {
+                    const res = await fetch(
+                        `/api/store/receivings/${encodeURIComponent(editingReceiving.lotNo)}`,
+                        {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                receivedAt: toIsoStringFromLocal(recReceivedAt),
+                                rawMaterialSku: recRawMaterialSku,
+                                vehicleNo: recVehicleNo.trim() || null,
+                                grossKg: Number(recGrossKg),
+                                tareKg: Number(recTareKg || 0),
+                                note: recNote.trim() || null,
+                                suppliers: recSuppliersDraft.map((s) => ({
+                                    supplierCode: s.supplierCode,
+                                    billedKg: Number(s.billedKg),
+                                    unitPrice: Number(s.unitPrice),
+                                })),
+                                reason,
+                            }),
+                        },
+                    )
+                    const json = await res.json()
+                    if (!res.ok || !json.ok) {
+                        setRecFormError(
+                            extractApiErrorMessage(
+                                json,
+                                'Failed to update receiving',
+                            ),
+                        )
+                        setAuditDialog(null)
+                        return
+                    }
+                    setAuditDialog(null)
+                    setRecDrawerOpen(false)
+                    setActionMessage(`Updated ${editingReceiving.lotNo}`)
+                    await loadAll()
+                } catch {
+                    setRecFormError('Network error while updating receiving')
+                    setAuditDialog(null)
+                } finally {
+                    setAuditSubmitting(false)
+                }
+            },
+        })
+    }
+
+    const requestDeleteReceiving = (rec: ReceivingRow) => {
+        setAuditDialog({
+            title: `Delete ${rec.lotNo} (${rec.receivingNo})`,
+            confirmLabel: 'Delete Lot',
+            onConfirm: async (reason: string) => {
+                setAuditSubmitting(true)
+                try {
+                    const res = await fetch(
+                        `/api/store/receivings/${encodeURIComponent(rec.lotNo)}`,
+                        {
+                            method: 'DELETE',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ reason }),
+                        },
+                    )
+                    const json = await res.json()
+                    if (!res.ok || !json.ok) {
+                        setPageError(
+                            extractApiErrorMessage(
+                                json,
+                                'Failed to delete receiving',
+                            ),
+                        )
+                        setAuditDialog(null)
+                        return
+                    }
+                    setAuditDialog(null)
+                    setActionMessage(`Deleted ${rec.lotNo}`)
+                    await loadAll()
+                } catch {
+                    setPageError('Network error while deleting receiving')
+                    setAuditDialog(null)
+                } finally {
+                    setAuditSubmitting(false)
+                }
+            },
+        })
+    }
+
+    // ========================================================================
+    // Cold Put-Away Handlers
+    // ========================================================================
+
+    const openPutAwayDrawer = (lot?: {
+        lotNo: string
+        unstoredKg?: number
+        netKg?: string | number
+        receivedAt?: string
+    }) => {
+        const fallbackLot =
+            lot ?? coldLots.find((l) => l.unstoredKg > 0) ?? coldLots[0]
+        setPutAwayLotNo(fallbackLot?.lotNo ?? '')
+        setPutAwayCabinetCode(activeCabinetOptions[0]?.value ?? 'CS-001')
+        setPutAwayAt(toDateTimeLocalValue())
+        setPutAwayKg(
+            fallbackLot
+                ? String(
+                      fallbackLot.unstoredKg ?? Number(fallbackLot.netKg ?? 0),
+                  )
+                : '',
+        )
+        setPutAwayError(null)
+        setPutAwayDrawerOpen(true)
+    }
+
+    const submitColdPutAway = async () => {
+        if (!putAwayLotNo || !putAwayCabinetCode) {
+            setPutAwayError('Lot and active cabinet are required')
+            return
+        }
+        const kgVal = Number(putAwayKg)
+        if (!Number.isFinite(kgVal) || kgVal <= 0) {
+            setPutAwayError('Put-away kg must be greater than 0')
+            return
+        }
+        setPutAwaySubmitting(true)
+        setPutAwayError(null)
+        try {
+            const res = await fetch('/api/store/cold-put-aways', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    lotNo: putAwayLotNo,
+                    cabinetCode: putAwayCabinetCode,
+                    at: toIsoStringFromLocal(putAwayAt),
+                    kg: kgVal,
+                }),
+            })
+            const json = await res.json()
+            if (!res.ok || !json.ok) {
+                setPutAwayError(
+                    extractApiErrorMessage(json, 'Failed to record put-away'),
+                )
+                return
+            }
+            setPutAwayDrawerOpen(false)
+            setActionMessage(
+                `Stored ${formatKg(kgVal)} kg of ${putAwayLotNo} in ${putAwayCabinetCode}`,
+            )
+            await loadAll()
+        } catch {
+            setPutAwayError('Network error while recording cold put-away')
+        } finally {
+            setPutAwaySubmitting(false)
+        }
+    }
+
+    // ========================================================================
+    // Auto-FIFO Issue & Reversal & Return Handlers
+    // ========================================================================
+
+    const openIssueDrawer = (req?: RequisitionRow) => {
+        const target =
+            req ?? requisitions.find((r) => r.pendingKg > 0) ?? requisitions[0]
+        setIssueReqNo(target?.requisitionNo ?? '')
+        setIssueAt(toDateTimeLocalValue())
+        setIssueKg(target ? String(target.pendingKg || target.requestedKg) : '')
+        setIssueSelectedLotNo('')
+        setIssueError(null)
+        setIssueDrawerOpen(true)
+    }
+
+    const submitAutoFifoIssue = async () => {
+        if (!issueReqNo) {
+            setIssueError('Requisition is required')
+            return
+        }
+        const kgVal = Number(issueKg)
+        if (!Number.isFinite(kgVal) || kgVal <= 0) {
+            setIssueError('Issue kg must be greater than 0')
+            return
+        }
+        setIssueSubmitting(true)
+        setIssueError(null)
+        try {
+            const res = await fetch('/api/store/requisition-issues/auto-fifo', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    requisitionNo: issueReqNo,
+                    issuedAt: toIsoStringFromLocal(issueAt),
+                    kg: kgVal,
+                    ...(issueSelectedLotNo
+                        ? { selectedLotNo: issueSelectedLotNo }
+                        : {}),
+                }),
+            })
+            const json = await res.json()
+            if (!res.ok || !json.ok) {
+                setIssueError(
+                    extractApiErrorMessage(json, 'Failed to issue raw material'),
+                )
+                return
+            }
+            const allocCount = json.data?.allocations?.length ?? 0
+            setIssueDrawerOpen(false)
+            setActionMessage(
+                `Issued ${formatKg(kgVal)} kg for ${issueReqNo} (${allocCount} FIFO allocation${allocCount === 1 ? '' : 's'})`,
+            )
+            await loadAll()
+        } catch {
+            setIssueError('Network error while issuing raw material')
+        } finally {
+            setIssueSubmitting(false)
+        }
+    }
+
+    const requestReverseIssue = (issue: RequisitionIssueRow) => {
+        setAuditDialog({
+            title: `Reverse Issue ${issue.requisitionNo} Round #${issue.round} (${issue.lotNo})`,
+            confirmLabel: 'Reverse Issue',
+            onConfirm: async (reason: string) => {
+                setAuditSubmitting(true)
+                try {
+                    const res = await fetch(
+                        `/api/store/requisition-issues?id=${issue.id}`,
+                        {
+                            method: 'DELETE',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ reason }),
+                        },
+                    )
+                    const json = await res.json()
+                    if (!res.ok || !json.ok) {
+                        setPageError(
+                            extractApiErrorMessage(
+                                json,
+                                'Failed to reverse requisition issue',
+                            ),
+                        )
+                        setAuditDialog(null)
+                        return
+                    }
+                    setAuditDialog(null)
+                    setActionMessage(
+                        `Reversed ${formatKg(issue.kg)} kg back to ${issue.lotNo}`,
+                    )
+                    await loadAll()
+                } catch {
+                    setPageError('Network error while reversing issue')
+                    setAuditDialog(null)
+                } finally {
+                    setAuditSubmitting(false)
+                }
+            },
+        })
+    }
+
+    const openReturnDrawer = (req?: RequisitionRow) => {
+        const target =
+            req ?? requisitions.find((r) => r.netIssuedKg > 0) ?? requisitions[0]
+        setReturnReqNo(target?.requisitionNo ?? '')
+        const firstIssue = target?.issues[0]
+        setReturnLotNo(firstIssue?.lotNo ?? '')
+        setReturnCabinetCode(
+            firstIssue?.cabinetCode ?? activeCabinetOptions[0]?.value ?? 'CS-001',
+        )
+        setReturnAt(toDateTimeLocalValue())
+        setReturnKg('')
+        setReturnError(null)
+        setReturnDrawerOpen(true)
+    }
+
+    const submitReturn = async () => {
+        if (!returnReqNo || !returnLotNo || !returnCabinetCode) {
+            setReturnError('Requisition, RM lot, and cabinet are required')
+            return
+        }
+        const kgVal = Number(returnKg)
+        if (!Number.isFinite(kgVal) || kgVal <= 0) {
+            setReturnError('Return kg must be greater than 0')
+            return
+        }
+        setReturnSubmitting(true)
+        setReturnError(null)
+        try {
+            const res = await fetch('/api/store/requisition-returns', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    requisitionNo: returnReqNo,
+                    lotNo: returnLotNo,
+                    cabinetCode: returnCabinetCode,
+                    at: toIsoStringFromLocal(returnAt),
+                    kg: kgVal,
+                }),
+            })
+            const json = await res.json()
+            if (!res.ok || !json.ok) {
+                setReturnError(
+                    extractApiErrorMessage(json, 'Failed to record return'),
+                )
+                return
+            }
+            setReturnDrawerOpen(false)
+            setActionMessage(
+                `Returned ${formatKg(kgVal)} kg to ${returnLotNo} (${returnCabinetCode})`,
+            )
+            await loadAll()
+        } catch {
+            setReturnError('Network error while recording return')
+        } finally {
+            setReturnSubmitting(false)
+        }
+    }
+
+    // ========================================================================
+    // Table Columns (with accessorFn covering all searchable fields)
+    // ========================================================================
+
+    const receivingColumns = useMemo<ColumnDef<ReceivingRow, unknown>[]>(
+        () => [
+            {
+                id: 'lotNo',
+                header: 'Lot / RCV',
+                accessorFn: (row) =>
+                    `${row.lotNo} ${row.receivingNo} ${row.vehicleNo ?? ''}`,
+                cell: ({ row }) => (
+                    <div className="space-y-0.5">
+                        <div className="font-mono font-semibold tabular-nums text-gray-900 dark:text-gray-100">
+                            {row.original.lotNo}
+                        </div>
+                        <div className="font-mono text-xs tabular-nums text-gray-500">
+                            {row.original.receivingNo}
+                            {row.original.vehicleNo
+                                ? ` • ${row.original.vehicleNo}`
+                                : ''}
+                        </div>
+                    </div>
+                ),
+            },
+            {
+                id: 'receivedAt',
+                header: 'Received At',
+                accessorFn: (row) => formatDateTimeDisplay(row.receivedAt),
+                cell: ({ row }) => (
+                    <span className="font-mono text-xs tabular-nums text-gray-700 dark:text-gray-300">
+                        {formatDateTimeDisplay(row.original.receivedAt)}
+                    </span>
+                ),
+            },
+            {
+                id: 'rawMaterial',
+                header: 'Raw Material',
+                accessorFn: (row) =>
+                    `${row.rawMaterialSku} ${row.rawMaterial?.name ?? ''}`,
+                cell: ({ row }) => (
+                    <div>
+                        <div className="font-mono text-xs font-semibold text-gray-900 dark:text-gray-100">
+                            {row.original.rawMaterialSku}
+                        </div>
+                        <div className="text-xs text-gray-500">
+                            {row.original.rawMaterial?.name ?? '—'}
+                        </div>
+                    </div>
+                ),
+            },
+            {
+                id: 'suppliers',
+                header: 'Suppliers',
+                accessorFn: (row) =>
+                    row.suppliers
+                        .map(
+                            (s) =>
+                                `${s.supplierCode} ${s.supplier?.name ?? ''} ${s.billedKg}`,
+                        )
+                        .join(' '),
+                cell: ({ row }) => (
+                    <div className="flex flex-wrap gap-1">
+                        {row.original.suppliers.map((s) => (
+                            <Tag
+                                key={s.id}
+                                className="font-mono text-xs tabular-nums"
+                            >
+                                {s.supplierCode}: {formatKg(s.billedKg)} kg
+                            </Tag>
+                        ))}
+                    </div>
+                ),
+            },
+            {
+                id: 'weights',
+                header: 'Net / Remaining',
+                accessorFn: (row) =>
+                    `${row.netKg} ${row.remainingKg} ${row.grossKg} ${row.tareKg}`,
+                cell: ({ row }) => (
+                    <div className="font-mono text-xs tabular-nums">
+                        <div className="font-semibold text-gray-900 dark:text-gray-100">
+                            {formatKg(row.original.remainingKg)} /{' '}
+                            {formatKg(row.original.netKg)} kg
+                        </div>
+                        <div className="text-gray-500">
+                            G {formatKg(row.original.grossKg)} • T{' '}
+                            {formatKg(row.original.tareKg)}
+                        </div>
+                    </div>
+                ),
+            },
+            {
+                id: 'status',
+                header: 'Cold / FIFO',
+                accessorFn: (row) =>
+                    `${row.coldPutAways.map((pa) => pa.cabinetCode).join(' ')} ${
+                        headOfFifoSet.has(row.lotNo) ? 'FIFO' : ''
+                    }`,
+                cell: ({ row }) => {
+                    const rec = row.original
+                    const isHead = headOfFifoSet.has(rec.lotNo)
+                    const remaining = Number(rec.remainingKg)
+                    const putAwayKg = round3(
+                        rec.coldPutAways.reduce(
+                            (sum, pa) => sum + Number(pa.kg),
+                            0,
+                        ),
+                    )
+                    const unstored = Math.max(
+                        0,
+                        round3(Number(rec.netKg) - putAwayKg),
+                    )
+                    const cabCodes = Array.from(
+                        new Set(rec.coldPutAways.map((pa) => pa.cabinetCode)),
+                    )
+
+                    return (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            {isHead ? (
+                                <StatusPill status="FIFO" code="FIFO" />
+                            ) : remaining > 0 ? (
+                                <StatusPill status="ACTIVE" code="IN_STOCK" />
+                            ) : (
+                                <StatusPill status="INACTIVE" code="DEPLETED" />
+                            )}
+                            {cabCodes.map((code) => (
+                                <Tag
+                                    key={code}
+                                    className="inline-flex items-center gap-1 font-mono text-xs"
+                                >
+                                    <PiSnowflakeDuotone aria-hidden="true" />
+                                    {code}
+                                </Tag>
+                            ))}
+                            {unstored > 0 && (
+                                <StatusPill
+                                    status="PENDING"
+                                    code={`UNSTORED ${formatKg(unstored)}`}
+                                />
+                            )}
+                        </div>
+                    )
+                },
+            },
+            {
+                id: 'actions',
+                header: 'Actions',
+                enableSorting: false,
+                cell: ({ row }) => {
+                    if (!canWrite) {
+                        return (
+                            <span className="text-xs text-gray-400">Read</span>
+                        )
+                    }
+                    const rec = row.original
+                    const putAwayKg = round3(
+                        rec.coldPutAways.reduce(
+                            (sum, pa) => sum + Number(pa.kg),
+                            0,
+                        ),
+                    )
+                    const unstored = Math.max(
+                        0,
+                        round3(Number(rec.netKg) - putAwayKg),
+                    )
+                    return (
+                        <div className="flex items-center gap-2">
+                            {unstored > 0 && (
+                                <IconActionButton
+                                    icon={<PiSnowflakeDuotone />}
+                                    label={`Cold put-away ${rec.lotNo}`}
+                                    tone="primary"
+                                    onClick={() =>
+                                        openPutAwayDrawer({
+                                            lotNo: rec.lotNo,
+                                            unstoredKg: unstored,
+                                            netKg: rec.netKg,
+                                            receivedAt: rec.receivedAt,
+                                        })
+                                    }
+                                />
+                            )}
+                            <IconActionButton
+                                icon={<PiPencilSimpleDuotone />}
+                                label={`Edit ${rec.lotNo}`}
+                                onClick={() => openEditReceivingDrawer(rec)}
+                            />
+                            <IconActionButton
+                                icon={<PiTrashDuotone />}
+                                label={`Delete ${rec.lotNo}`}
+                                tone="danger"
+                                onClick={() => requestDeleteReceiving(rec)}
+                            />
+                        </div>
+                    )
+                },
+            },
+        ],
+        [canWrite, headOfFifoSet],
+    )
+
+    const coldLotColumns = useMemo<ColumnDef<ColdLotRow, unknown>[]>(
+        () => [
+            {
+                id: 'fifoOrder',
+                header: 'FIFO Queue',
+                accessorFn: (row) =>
+                    `${row.lotNo} ${row.isHeadOfFifo ? 'HEAD FIFO' : ''} ${row.receivedAt}`,
+                cell: ({ row }) => (
+                    <div className="flex items-center gap-2">
+                        {row.original.isHeadOfFifo ? (
+                            <StatusPill status="FIFO" code="FIFO" />
+                        ) : Number(row.original.remainingKg) > 0 ? (
+                            <StatusPill status="ACTIVE" code="QUEUED" />
+                        ) : (
+                            <StatusPill status="INACTIVE" code="EMPTY" />
+                        )}
+                        <div>
+                            <div className="font-mono font-semibold tabular-nums text-gray-900 dark:text-gray-100">
+                                {row.original.lotNo}
+                            </div>
+                            <div className="font-mono text-xs tabular-nums text-gray-500">
+                                {formatDateTimeDisplay(row.original.receivedAt)}
+                            </div>
+                        </div>
+                    </div>
+                ),
+            },
+            {
+                id: 'rawMaterial',
+                header: 'Raw Material',
+                accessorFn: (row) =>
+                    `${row.rawMaterialSku} ${row.rawMaterial?.name ?? ''}`,
+                cell: ({ row }) => (
+                    <div>
+                        <div className="font-mono text-xs font-semibold">
+                            {row.original.rawMaterialSku}
+                        </div>
+                        <div className="text-xs text-gray-500">
+                            {row.original.rawMaterial?.name ?? '—'}
+                        </div>
+                    </div>
+                ),
+            },
+            {
+                id: 'cabinets',
+                header: 'Cabinet',
+                accessorFn: (row) => row.cabinetCodes.join(' '),
+                cell: ({ row }) =>
+                    row.original.cabinetCodes.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                            {row.original.cabinetCodes.map((cab) => (
+                                <Tag
+                                    key={cab}
+                                    className="inline-flex items-center gap-1 font-mono text-xs"
+                                >
+                                    <PiSnowflakeDuotone aria-hidden="true" />
+                                    {cab}
+                                </Tag>
+                            ))}
+                        </div>
+                    ) : (
+                        <StatusPill status="PENDING" code="UNASSIGNED" />
+                    ),
+            },
+            {
+                id: 'remaining',
+                header: 'Remaining / Put-Away',
+                accessorFn: (row) =>
+                    `${row.remainingKg} ${row.putAwayTotalKg} ${row.unstoredKg}`,
+                cell: ({ row }) => (
+                    <div className="font-mono text-xs tabular-nums">
+                        <div className="font-semibold text-gray-900 dark:text-gray-100">
+                            {formatKg(row.original.remainingKg)} kg remaining
+                        </div>
+                        <div className="text-gray-500">
+                            Stored {formatKg(row.original.putAwayTotalKg)} /{' '}
+                            {formatKg(row.original.netKg)} kg
+                        </div>
+                    </div>
+                ),
+            },
+            {
+                id: 'actions',
+                header: 'Actions',
+                enableSorting: false,
+                cell: ({ row }) => {
+                    if (!canWrite || row.original.unstoredKg <= 0) {
+                        return (
+                            <span className="text-xs text-gray-400">
+                                {row.original.unstoredKg <= 0
+                                    ? 'Stored'
+                                    : 'Read'}
+                            </span>
+                        )
+                    }
+                    return (
+                        <IconActionButton
+                            icon={<PiSnowflakeDuotone />}
+                            label={`Put away ${row.original.lotNo}`}
+                            tone="primary"
+                            onClick={() => openPutAwayDrawer(row.original)}
+                        />
+                    )
+                },
+            },
+        ],
+        [canWrite],
+    )
+
+    const requisitionColumns = useMemo<ColumnDef<RequisitionRow, unknown>[]>(
+        () => [
+            {
+                id: 'requisitionNo',
+                header: 'Requisition',
+                accessorFn: (row) =>
+                    `${row.requisitionNo} ${row.rawMaterialSku} ${row.rawMaterial?.name ?? ''} ${row.batch?.batchNo ?? ''}`,
+                cell: ({ row }) => (
+                    <div>
+                        <div className="font-mono font-semibold tabular-nums text-gray-900 dark:text-gray-100">
+                            {row.original.requisitionNo}
+                        </div>
+                        <div className="font-mono text-xs tabular-nums text-gray-500">
+                            {row.original.rawMaterialSku}
+                            {row.original.batch?.batchNo
+                                ? ` • ${row.original.batch.batchNo}`
+                                : ''}
+                        </div>
+                    </div>
+                ),
+            },
+            {
+                id: 'dates',
+                header: 'Requested / Needed',
+                accessorFn: (row) =>
+                    `${formatDateTimeDisplay(row.requestedAt)} ${formatDateTimeDisplay(row.neededAt)}`,
+                cell: ({ row }) => (
+                    <div className="font-mono text-xs tabular-nums">
+                        <div>{formatDateTimeDisplay(row.original.requestedAt)}</div>
+                        <div className="text-gray-500">
+                            Need: {formatDateTimeDisplay(row.original.neededAt)}
+                        </div>
+                    </div>
+                ),
+            },
+            {
+                id: 'quantities',
+                header: 'Requested / Net Issued / Pending',
+                accessorFn: (row) =>
+                    `${row.requestedKg} ${row.netIssuedKg} ${row.pendingKg}`,
+                cell: ({ row }) => (
+                    <div className="font-mono text-xs tabular-nums">
+                        <div className="font-semibold text-gray-900 dark:text-gray-100">
+                            {formatKg(row.original.netIssuedKg)} /{' '}
+                            {formatKg(row.original.requestedKg)} kg
+                        </div>
+                        <div className="text-gray-500">
+                            Pending: {formatKg(row.original.pendingKg)} kg •
+                            Ret: {formatKg(row.original.returnedKg)} kg
+                        </div>
+                    </div>
+                ),
+            },
+            {
+                id: 'status',
+                header: 'Status',
+                accessorFn: (row) =>
+                    row.pendingKg <= 0 ? 'FULFILLED' : 'PENDING',
+                cell: ({ row }) =>
+                    row.original.pendingKg <= 0 ? (
+                        <StatusPill status="PASS" code="FULFILLED" />
+                    ) : (
+                        <StatusPill status="PENDING" code="PENDING" />
+                    ),
+            },
+            {
+                id: 'actions',
+                header: 'Actions',
+                enableSorting: false,
+                cell: ({ row }) => {
+                    if (!canWrite) {
+                        return (
+                            <span className="text-xs text-gray-400">Read</span>
+                        )
+                    }
+                    const req = row.original
+                    return (
+                        <div className="flex items-center gap-2">
+                            <IconActionButton
+                                icon={<PiQueueDuotone />}
+                                label={`Auto-FIFO issue ${req.requisitionNo}`}
+                                tone="primary"
+                                onClick={() => openIssueDrawer(req)}
+                            />
+                            {req.netIssuedKg > 0 && (
+                                <IconActionButton
+                                    icon={<PiArrowUUpLeftDuotone />}
+                                    label={`Return RM ${req.requisitionNo}`}
+                                    onClick={() => openReturnDrawer(req)}
+                                />
+                            )}
+                        </div>
+                    )
+                },
+            },
+        ],
+        [canWrite],
+    )
+
+    const issueColumns = useMemo<ColumnDef<RequisitionIssueRow, unknown>[]>(
+        () => [
+            {
+                id: 'requisitionRound',
+                header: 'RQ / Round',
+                accessorFn: (row) =>
+                    `${row.requisitionNo} R${row.round} ${row.lotNo} ${row.cabinetCode}`,
+                cell: ({ row }) => (
+                    <div className="font-mono text-xs tabular-nums">
+                        <span className="font-semibold text-gray-900 dark:text-gray-100">
+                            {row.original.requisitionNo}
+                        </span>{' '}
+                        <Tag className="font-mono text-xs">
+                            R{row.original.round}
+                        </Tag>
+                    </div>
+                ),
+            },
+            {
+                id: 'issuedAt',
+                header: 'Issued At',
+                accessorFn: (row) => formatDateTimeDisplay(row.issuedAt),
+                cell: ({ row }) => (
+                    <span className="font-mono text-xs tabular-nums">
+                        {formatDateTimeDisplay(row.original.issuedAt)}
+                    </span>
+                ),
+            },
+            {
+                id: 'lotCabinet',
+                header: 'RM Lot / Cabinet',
+                accessorFn: (row) => `${row.lotNo} ${row.cabinetCode}`,
+                cell: ({ row }) => (
+                    <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums">
+                        <span className="font-semibold">
+                            {row.original.lotNo}
+                        </span>
+                        <Tag className="inline-flex items-center gap-1 font-mono text-xs">
+                            <PiSnowflakeDuotone aria-hidden="true" />
+                            {row.original.cabinetCode}
+                        </Tag>
+                    </div>
+                ),
+            },
+            {
+                id: 'kg',
+                header: 'Issued Kg',
+                accessorFn: (row) => String(row.kg),
+                cell: ({ row }) => (
+                    <span className="font-mono text-xs font-semibold tabular-nums">
+                        {formatKg(row.original.kg)} kg
+                    </span>
+                ),
+            },
+            {
+                id: 'actions',
+                header: 'Actions',
+                enableSorting: false,
+                cell: ({ row }) =>
+                    canWrite ? (
+                        <IconActionButton
+                            icon={<PiTrashDuotone />}
+                            label={`Reverse issue ${row.original.requisitionNo} R${row.original.round}`}
+                            tone="danger"
+                            onClick={() => requestReverseIssue(row.original)}
+                        />
+                    ) : (
+                        <span className="text-xs text-gray-400">Read</span>
+                    ),
+            },
+        ],
+        [canWrite],
+    )
+
+    const returnColumns = useMemo<ColumnDef<RequisitionReturnRow, unknown>[]>(
+        () => [
+            {
+                id: 'requisitionNo',
+                header: 'Requisition',
+                accessorFn: (row) =>
+                    `${row.requisitionNo} ${row.lotNo} ${row.cabinetCode}`,
+                cell: ({ row }) => (
+                    <span className="font-mono text-xs font-semibold tabular-nums">
+                        {row.original.requisitionNo}
+                    </span>
+                ),
+            },
+            {
+                id: 'at',
+                header: 'Returned At',
+                accessorFn: (row) => formatDateTimeDisplay(row.at),
+                cell: ({ row }) => (
+                    <span className="font-mono text-xs tabular-nums">
+                        {formatDateTimeDisplay(row.original.at)}
+                    </span>
+                ),
+            },
+            {
+                id: 'lotCabinet',
+                header: 'RM Lot / Cabinet',
+                accessorFn: (row) => `${row.lotNo} ${row.cabinetCode}`,
+                cell: ({ row }) => (
+                    <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums">
+                        <span className="font-semibold">
+                            {row.original.lotNo}
+                        </span>
+                        <Tag className="inline-flex items-center gap-1 font-mono text-xs">
+                            <PiSnowflakeDuotone aria-hidden="true" />
+                            {row.original.cabinetCode}
+                        </Tag>
+                    </div>
+                ),
+            },
+            {
+                id: 'kg',
+                header: 'Returned Kg',
+                accessorFn: (row) => String(row.kg),
+                cell: ({ row }) => (
+                    <span className="font-mono text-xs font-semibold tabular-nums text-success">
+                        +{formatKg(row.original.kg)} kg
+                    </span>
+                ),
+            },
+        ],
+        [],
+    )
+
+    return (
+        <div className="mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6">
+            {/* Header */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                    <span
+                        aria-hidden="true"
+                        className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-subtle text-2xl text-primary"
+                    >
+                        <PiWarehouseDuotone />
+                    </span>
+                    <div>
+                        <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">
+                            Store & Cold Storage
+                        </h1>
+                        <p className="text-xs text-gray-500">
+                            RM Receiving • CS-001..003 • Strict Auto-FIFO
+                        </p>
+                    </div>
+                </div>
+                <div className="flex items-center gap-2">
+                    <IconActionButton
+                        icon={<PiArrowsClockwiseDuotone />}
+                        label="Refresh store data"
+                        onClick={() => void loadAll()}
+                    />
+                    {canWrite && (
+                        <Button
+                            variant="solid"
+                            size="sm"
+                            icon={<PiPlusCircleDuotone aria-hidden="true" />}
+                            onClick={openCreateReceivingDrawer}
+                        >
+                            + RCV
+                        </Button>
+                    )}
+                </div>
+            </div>
+
+            {actionMessage && (
+                <Alert
+                    showIcon
+                    closable
+                    type="success"
+                    onClose={() => setActionMessage(null)}
+                >
+                    {actionMessage}
+                </Alert>
+            )}
+
+            {pageError && (
+                <Alert
+                    showIcon
+                    closable
+                    type="danger"
+                    onClose={() => setPageError(null)}
+                >
+                    {pageError}
+                </Alert>
+            )}
+
+            {/* KPI Strip */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <KpiMetricCard
+                    icon={<PiScalesDuotone />}
+                    label="RM Remaining"
+                    value={formatKg(kpis.totalRemainingKg)}
+                    unit="kg"
+                    tone="primary"
+                />
+                <KpiMetricCard
+                    icon={<PiSnowflakeDuotone />}
+                    label="Cold Stored"
+                    value={formatKg(kpis.totalColdStoredKg)}
+                    unit={`kg (${kpis.activeCabinetsCount} active)`}
+                    tone="success"
+                />
+                <KpiMetricCard
+                    icon={<PiQueueDuotone />}
+                    label="Head of FIFO"
+                    value={headOfFifoLot?.lotNo ?? '—'}
+                    unit={
+                        headOfFifoLot
+                            ? `${formatKg(headOfFifoLot.remainingKg)} kg`
+                            : undefined
+                    }
+                    tone="warning"
+                />
+                <KpiMetricCard
+                    icon={<PiArrowsLeftRightDuotone />}
+                    label="Pending RQ"
+                    value={kpis.pendingReqCount}
+                    unit={`${formatKg(kpis.pendingIssueKg)} kg`}
+                    tone="neutral"
+                />
+            </div>
+
+            {/* Extensible Store Tabs (Tabs 1–3 Active, Tabs 4–6 Reserved for Task 5) */}
+            <Tabs
+                value={activeTab}
+                onChange={(val) => setActiveTab(val as StoreTabKey)}
+            >
+                <Tabs.TabList>
+                    <Tabs.TabNav
+                        value="receiving"
+                        icon={<PiTruckDuotone aria-hidden="true" />}
+                    >
+                        RM Receiving
+                    </Tabs.TabNav>
+                    <Tabs.TabNav
+                        value="cold-storage"
+                        icon={<PiSnowflakeDuotone aria-hidden="true" />}
+                    >
+                        Cold Storage
+                    </Tabs.TabNav>
+                    <Tabs.TabNav
+                        value="issues-returns"
+                        icon={<PiQueueDuotone aria-hidden="true" />}
+                    >
+                        FIFO Issues & Returns
+                    </Tabs.TabNav>
+                    {STORE_EXTENSION_TABS.map((tab) => (
+                        <Tabs.TabNav
+                            key={tab.key}
+                            disabled
+                            value={tab.key}
+                            icon={
+                                tab.key === 'tank-put-away' ? (
+                                    <PiCylinderDuotone aria-hidden="true" />
+                                ) : tab.key === 'packaging' ? (
+                                    <PiPackageDuotone aria-hidden="true" />
+                                ) : (
+                                    <PiTruckDuotone aria-hidden="true" />
+                                )
+                            }
+                        >
+                            {tab.label}
+                        </Tabs.TabNav>
+                    ))}
+                </Tabs.TabList>
+
+                <div className="pt-4">
+                    {/* Tab 1: RM Receiving */}
+                    <Tabs.TabContent value="receiving">
+                        <ErpDataTable
+                            data={receivings}
+                            columns={receivingColumns}
+                            searchPlaceholder="Search RM lot, RCV no, vehicle, supplier..."
+                            emptyLabel={
+                                loading
+                                    ? 'Loading receivings...'
+                                    : 'No RM receivings found'
+                            }
+                            toolbarActions={
+                                canWrite ? (
+                                    <Button
+                                        size="sm"
+                                        variant="solid"
+                                        icon={
+                                            <PiPlusCircleDuotone aria-hidden="true" />
+                                        }
+                                        onClick={openCreateReceivingDrawer}
+                                    >
+                                        + RCV
+                                    </Button>
+                                ) : undefined
+                            }
+                        />
+                    </Tabs.TabContent>
+
+                    {/* Tab 2: Cold Storage CS-001..003 */}
+                    <Tabs.TabContent value="cold-storage">
+                        <div className="space-y-5">
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                                {cabinets.map((cab) => {
+                                    const sharePct = Math.min(
+                                        100,
+                                        Math.round(
+                                            (cab.storedKg /
+                                                totalCabinetStoredKg) *
+                                                100,
+                                        ),
+                                    )
+                                    return (
+                                        <div
+                                            key={cab.code}
+                                            className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+                                        >
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="flex items-center gap-2.5">
+                                                    <span
+                                                        aria-hidden="true"
+                                                        className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-subtle text-lg text-primary"
+                                                    >
+                                                        <PiSnowflakeDuotone />
+                                                    </span>
+                                                    <div>
+                                                        <div className="font-mono text-sm font-bold tabular-nums text-gray-900 dark:text-gray-100">
+                                                            {cab.code}
+                                                        </div>
+                                                        <div className="text-xs text-gray-500">
+                                                            {cab.name} •{' '}
+                                                            {cab.room}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <StatusPill
+                                                    status={
+                                                        cab.status === 'ACTIVE'
+                                                            ? 'ACTIVE'
+                                                            : 'INACTIVE'
+                                                    }
+                                                    code={cab.status}
+                                                />
+                                            </div>
+
+                                            <div className="mt-3 flex items-baseline justify-between font-mono text-xs tabular-nums">
+                                                <span className="text-lg font-bold text-gray-900 dark:text-gray-100">
+                                                    {formatKg(cab.storedKg)} kg
+                                                </span>
+                                                <span className="text-gray-500">
+                                                    {Number(cab.minTempC)}°C ..{' '}
+                                                    {Number(cab.maxTempC)}°C •{' '}
+                                                    {cab.activeLotCount} lots
+                                                </span>
+                                            </div>
+
+                                            <div
+                                                className="mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700"
+                                                role="progressbar"
+                                                aria-label={`${cab.code} cold storage occupancy`}
+                                                aria-valuenow={sharePct}
+                                                aria-valuemin={0}
+                                                aria-valuemax={100}
+                                            >
+                                                <div
+                                                    className="h-full rounded-full bg-primary transition-all"
+                                                    style={{
+                                                        width: `${sharePct}%`,
+                                                    }}
+                                                />
+                                            </div>
+
+                                            {cab.headOfFifoLotNo && (
+                                                <div className="mt-3 flex items-center gap-1.5">
+                                                    <StatusPill
+                                                        status="FIFO"
+                                                        code={`FIFO ${cab.headOfFifoLotNo}`}
+                                                    />
+                                                </div>
+                                            )}
+                                        </div>
+                                    )
+                                })}
+                            </div>
+
+                            <ErpDataTable
+                                data={coldLots}
+                                columns={coldLotColumns}
+                                searchPlaceholder="Search FIFO lot queue or cabinet..."
+                                emptyLabel={
+                                    loading
+                                        ? 'Loading cold storage lots...'
+                                        : 'No RM lots in cold queue'
+                                }
+                                toolbarActions={
+                                    canWrite ? (
+                                        <Button
+                                            size="sm"
+                                            variant="solid"
+                                            icon={
+                                                <PiSnowflakeDuotone aria-hidden="true" />
+                                            }
+                                            onClick={() => openPutAwayDrawer()}
+                                        >
+                                            + Put-Away
+                                        </Button>
+                                    ) : undefined
+                                }
+                            />
+                        </div>
+                    </Tabs.TabContent>
+
+                    {/* Tab 3: FIFO Issues & Returns */}
+                    <Tabs.TabContent value="issues-returns">
+                        <div className="space-y-6">
+                            <div>
+                                <div className="mb-2 flex items-center justify-between">
+                                    <h2 className="text-sm font-bold uppercase tracking-wide text-gray-700 dark:text-gray-300">
+                                        Production Requisitions
+                                    </h2>
+                                    {canWrite && (
+                                        <div className="flex items-center gap-2">
+                                            <Button
+                                                size="sm"
+                                                variant="default"
+                                                icon={
+                                                    <PiArrowUUpLeftDuotone aria-hidden="true" />
+                                                }
+                                                onClick={() =>
+                                                    openReturnDrawer()
+                                                }
+                                            >
+                                                + Return
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                variant="solid"
+                                                icon={
+                                                    <PiQueueDuotone aria-hidden="true" />
+                                                }
+                                                onClick={() =>
+                                                    openIssueDrawer()
+                                                }
+                                            >
+                                                + Auto-FIFO
+                                            </Button>
+                                        </div>
+                                    )}
+                                </div>
+                                <ErpDataTable
+                                    data={requisitions}
+                                    columns={requisitionColumns}
+                                    searchPlaceholder="Search RQ number, RM SKU, batch..."
+                                    emptyLabel={
+                                        loading
+                                            ? 'Loading requisitions...'
+                                            : 'No requisitions found'
+                                    }
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+                                <div>
+                                    <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-gray-700 dark:text-gray-300">
+                                        Requisition Issues
+                                    </h3>
+                                    <ErpDataTable
+                                        data={issues}
+                                        columns={issueColumns}
+                                        searchPlaceholder="Search issues (RQ, lot, cabinet)..."
+                                        emptyLabel="No requisition issues yet"
+                                    />
+                                </div>
+                                <div>
+                                    <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-gray-700 dark:text-gray-300">
+                                        Requisition Returns
+                                    </h3>
+                                    <ErpDataTable
+                                        data={returns}
+                                        columns={returnColumns}
+                                        searchPlaceholder="Search returns (RQ, lot, cabinet)..."
+                                        emptyLabel="No requisition returns yet"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </Tabs.TabContent>
+                </div>
+            </Tabs>
+
+            {/* Drawer 1: Create / Edit RM Receiving */}
+            <CrudSlideDrawer
+                open={recDrawerOpen}
+                title={
+                    editingReceiving
+                        ? `Edit ${editingReceiving.lotNo}`
+                        : 'New RM Receiving'
+                }
+                icon={<PiTruckDuotone />}
+                onClose={() => setRecDrawerOpen(false)}
+                onSubmit={handleReceivingDrawerSubmit}
+                submitting={recSubmitting}
+                submitLabel={editingReceiving ? 'Update Lot' : 'Create RCV'}
+                width={600}
+            >
+                <Form className="space-y-4">
+                    {recFormError && (
+                        <Alert showIcon type="danger">
+                            {recFormError}
+                        </Alert>
+                    )}
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <FormItem label="Received At">
+                            <Input
+                                type="datetime-local"
+                                value={recReceivedAt}
+                                onChange={(e) =>
+                                    setRecReceivedAt(e.target.value)
+                                }
+                            />
+                        </FormItem>
+                        <FormItem label="Raw Material SKU">
+                            <Select
+                                options={rawMaterialOptions}
+                                value={
+                                    rawMaterialOptions.find(
+                                        (o) => o.value === recRawMaterialSku,
+                                    ) ?? null
+                                }
+                                onChange={(opt) =>
+                                    setRecRawMaterialSku(opt?.value ?? '')
+                                }
+                            />
+                        </FormItem>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <FormItem label="Vehicle No">
+                            <Input
+                                value={recVehicleNo}
+                                placeholder="e.g. 70-1234"
+                                onChange={(e) =>
+                                    setRecVehicleNo(e.target.value)
+                                }
+                            />
+                        </FormItem>
+                        <FormItem label="Gross (kg)">
+                            <Input
+                                type="number"
+                                step="0.001"
+                                value={recGrossKg}
+                                onChange={(e) => setRecGrossKg(e.target.value)}
+                            />
+                        </FormItem>
+                        <FormItem label="Tare (kg)">
+                            <Input
+                                type="number"
+                                step="0.001"
+                                value={recTareKg}
+                                onChange={(e) => setRecTareKg(e.target.value)}
+                            />
+                        </FormItem>
+                    </div>
+
+                    <div className="flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 font-mono text-xs tabular-nums dark:border-gray-700 dark:bg-gray-800/50">
+                        <span>
+                            Net: <strong>{formatKg(draftReceivingTotals.netKg)} kg</strong>
+                        </span>
+                        <span>
+                            Suppliers:{' '}
+                            <strong>
+                                {formatKg(draftReceivingTotals.suppliersSum)} kg
+                            </strong>
+                        </span>
+                        <StatusPill
+                            status={
+                                draftReceivingTotals.isBalanced ? 'PASS' : 'FAIL'
+                            }
+                            code={
+                                draftReceivingTotals.isBalanced
+                                    ? 'BALANCED'
+                                    : `DIFF ${formatKg(draftReceivingTotals.diffKg)}`
+                            }
+                        />
+                    </div>
+
+                    <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                            <span className="text-xs font-semibold uppercase tracking-wide text-gray-600">
+                                Supplier Splits
+                            </span>
+                            <Button
+                                type="button"
+                                size="xs"
+                                variant="default"
+                                icon={<PiPlusCircleDuotone aria-hidden="true" />}
+                                onClick={() =>
+                                    setRecSuppliersDraft((prev) => [
+                                        ...prev,
+                                        {
+                                            supplierCode:
+                                                suppliers[0]?.code ?? '',
+                                            billedKg: '0',
+                                            unitPrice: '0',
+                                        },
+                                    ])
+                                }
+                            >
+                                Add Supplier
+                            </Button>
+                        </div>
+
+                        {recSuppliersDraft.map((line, idx) => (
+                            <div
+                                key={idx}
+                                className="grid grid-cols-12 items-center gap-2"
+                            >
+                                <div className="col-span-5">
+                                    <Select
+                                        size="sm"
+                                        options={supplierOptions}
+                                        value={
+                                            supplierOptions.find(
+                                                (o) =>
+                                                    o.value ===
+                                                    line.supplierCode,
+                                            ) ?? null
+                                        }
+                                        onChange={(opt) =>
+                                            setRecSuppliersDraft((prev) =>
+                                                prev.map((row, i) =>
+                                                    i === idx
+                                                        ? {
+                                                              ...row,
+                                                              supplierCode:
+                                                                  opt?.value ??
+                                                                  '',
+                                                          }
+                                                        : row,
+                                                ),
+                                            )
+                                        }
+                                    />
+                                </div>
+                                <div className="col-span-3">
+                                    <Input
+                                        size="sm"
+                                        type="number"
+                                        step="0.001"
+                                        placeholder="Billed kg"
+                                        value={line.billedKg}
+                                        onChange={(e) =>
+                                            setRecSuppliersDraft((prev) =>
+                                                prev.map((row, i) =>
+                                                    i === idx
+                                                        ? {
+                                                              ...row,
+                                                              billedKg:
+                                                                  e.target
+                                                                      .value,
+                                                          }
+                                                        : row,
+                                                ),
+                                            )
+                                        }
+                                    />
+                                </div>
+                                <div className="col-span-3">
+                                    <Input
+                                        size="sm"
+                                        type="number"
+                                        step="0.01"
+                                        placeholder="Price/kg"
+                                        value={line.unitPrice}
+                                        onChange={(e) =>
+                                            setRecSuppliersDraft((prev) =>
+                                                prev.map((row, i) =>
+                                                    i === idx
+                                                        ? {
+                                                              ...row,
+                                                              unitPrice:
+                                                                  e.target
+                                                                      .value,
+                                                          }
+                                                        : row,
+                                                ),
+                                            )
+                                        }
+                                    />
+                                </div>
+                                <div className="col-span-1 flex justify-end">
+                                    {recSuppliersDraft.length > 1 && (
+                                        <IconActionButton
+                                            icon={<PiXDuotone />}
+                                            label={`Remove supplier row ${idx + 1}`}
+                                            tone="danger"
+                                            onClick={() =>
+                                                setRecSuppliersDraft((prev) =>
+                                                    prev.filter(
+                                                        (_, i) => i !== idx,
+                                                    ),
+                                                )
+                                            }
+                                        />
+                                    )}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    <FormItem label="Note">
+                        <Input
+                            textArea
+                            rows={2}
+                            value={recNote}
+                            onChange={(e) => setRecNote(e.target.value)}
+                        />
+                    </FormItem>
+                </Form>
+            </CrudSlideDrawer>
+
+            {/* Drawer 2: Cold Put-Away */}
+            <CrudSlideDrawer
+                open={putAwayDrawerOpen}
+                title="Cold Storage Put-Away"
+                icon={<PiSnowflakeDuotone />}
+                onClose={() => setPutAwayDrawerOpen(false)}
+                onSubmit={() => void submitColdPutAway()}
+                submitting={putAwaySubmitting}
+                submitLabel="Store in Cabinet"
+            >
+                <Form className="space-y-4">
+                    {putAwayError && (
+                        <Alert showIcon type="danger">
+                            {putAwayError}
+                        </Alert>
+                    )}
+
+                    <FormItem label="RM Lot">
+                        <Select
+                            options={putAwayLotOptions}
+                            value={
+                                putAwayLotOptions.find(
+                                    (o) => o.value === putAwayLotNo,
+                                ) ?? null
+                            }
+                            onChange={(opt) => {
+                                const nextLot = opt?.value ?? ''
+                                setPutAwayLotNo(nextLot)
+                                const found = coldLots.find(
+                                    (l) => l.lotNo === nextLot,
+                                )
+                                if (found) {
+                                    setPutAwayKg(String(found.unstoredKg))
+                                }
+                            }}
+                        />
+                    </FormItem>
+
+                    <FormItem label="Cold Cabinet (CS-001..003)">
+                        <Select
+                            options={activeCabinetOptions}
+                            value={
+                                activeCabinetOptions.find(
+                                    (o) => o.value === putAwayCabinetCode,
+                                ) ?? null
+                            }
+                            onChange={(opt) =>
+                                setPutAwayCabinetCode(opt?.value ?? '')
+                            }
+                        />
+                    </FormItem>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <FormItem label="Put-Away Time">
+                            <Input
+                                type="datetime-local"
+                                value={putAwayAt}
+                                onChange={(e) => setPutAwayAt(e.target.value)}
+                            />
+                        </FormItem>
+                        <FormItem label="Quantity (kg)">
+                            <Input
+                                type="number"
+                                step="0.001"
+                                value={putAwayKg}
+                                onChange={(e) => setPutAwayKg(e.target.value)}
+                            />
+                        </FormItem>
+                    </div>
+                </Form>
+            </CrudSlideDrawer>
+
+            {/* Drawer 3: Auto-FIFO Issue */}
+            <CrudSlideDrawer
+                open={issueDrawerOpen}
+                title="Auto-FIFO RM Issue"
+                icon={<PiQueueDuotone />}
+                onClose={() => setIssueDrawerOpen(false)}
+                onSubmit={() => void submitAutoFifoIssue()}
+                submitting={issueSubmitting}
+                submitLabel="Issue FIFO"
+            >
+                <Form className="space-y-4">
+                    {issueError && (
+                        <Alert showIcon type="danger">
+                            {issueError}
+                        </Alert>
+                    )}
+
+                    <FormItem label="Requisition">
+                        <Select
+                            options={requisitionOptions}
+                            value={
+                                requisitionOptions.find(
+                                    (o) => o.value === issueReqNo,
+                                ) ?? null
+                            }
+                            onChange={(opt) => {
+                                const nextReqNo = opt?.value ?? ''
+                                setIssueReqNo(nextReqNo)
+                                const found = requisitions.find(
+                                    (r) => r.requisitionNo === nextReqNo,
+                                )
+                                if (found) {
+                                    setIssueKg(
+                                        String(
+                                            found.pendingKg ||
+                                                found.requestedKg,
+                                        ),
+                                    )
+                                }
+                            }}
+                        />
+                    </FormItem>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <FormItem label="Issued At">
+                            <Input
+                                type="datetime-local"
+                                value={issueAt}
+                                onChange={(e) => setIssueAt(e.target.value)}
+                            />
+                        </FormItem>
+                        <FormItem label="Quantity (kg)">
+                            <Input
+                                type="number"
+                                step="0.001"
+                                value={issueKg}
+                                onChange={(e) => setIssueKg(e.target.value)}
+                            />
+                        </FormItem>
+                    </div>
+
+                    <FormItem label="Lot Selection (Strict FIFO Enforced)">
+                        <Select
+                            options={issueOverrideLotOptions}
+                            value={
+                                issueOverrideLotOptions.find(
+                                    (o) => o.value === issueSelectedLotNo,
+                                ) ?? issueOverrideLotOptions[0]
+                            }
+                            onChange={(opt) =>
+                                setIssueSelectedLotNo(opt?.value ?? '')
+                            }
+                        />
+                    </FormItem>
+                </Form>
+            </CrudSlideDrawer>
+
+            {/* Drawer 4: Requisition Return */}
+            <CrudSlideDrawer
+                open={returnDrawerOpen}
+                title="Return RM to Cold Storage"
+                icon={<PiArrowUUpLeftDuotone />}
+                onClose={() => setReturnDrawerOpen(false)}
+                onSubmit={() => void submitReturn()}
+                submitting={returnSubmitting}
+                submitLabel="Record Return"
+            >
+                <Form className="space-y-4">
+                    {returnError && (
+                        <Alert showIcon type="danger">
+                            {returnError}
+                        </Alert>
+                    )}
+
+                    <FormItem label="Requisition">
+                        <Select
+                            options={requisitionOptions}
+                            value={
+                                requisitionOptions.find(
+                                    (o) => o.value === returnReqNo,
+                                ) ?? null
+                            }
+                            onChange={(opt) => {
+                                setReturnReqNo(opt?.value ?? '')
+                                setReturnLotNo('')
+                            }}
+                        />
+                    </FormItem>
+
+                    <FormItem label="Issued RM Lot">
+                        <Select
+                            options={returnLotOptions}
+                            value={
+                                returnLotOptions.find(
+                                    (o) => o.value === returnLotNo,
+                                ) ?? null
+                            }
+                            onChange={(opt) => setReturnLotNo(opt?.value ?? '')}
+                        />
+                    </FormItem>
+
+                    <FormItem label="Return Cabinet">
+                        <Select
+                            options={activeCabinetOptions}
+                            value={
+                                activeCabinetOptions.find(
+                                    (o) => o.value === returnCabinetCode,
+                                ) ?? null
+                            }
+                            onChange={(opt) =>
+                                setReturnCabinetCode(opt?.value ?? '')
+                            }
+                        />
+                    </FormItem>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <FormItem label="Return Time">
+                            <Input
+                                type="datetime-local"
+                                value={returnAt}
+                                onChange={(e) => setReturnAt(e.target.value)}
+                            />
+                        </FormItem>
+                        <FormItem label="Return Quantity (kg)">
+                            <Input
+                                type="number"
+                                step="0.001"
+                                value={returnKg}
+                                onChange={(e) => setReturnKg(e.target.value)}
+                            />
+                        </FormItem>
+                    </div>
+                </Form>
+            </CrudSlideDrawer>
+
+            {/* Mandatory Audit Reason Dialog */}
+            <AuditReasonDialog
+                open={Boolean(auditDialog)}
+                title={auditDialog?.title ?? 'Confirm Action'}
+                confirmLabel={auditDialog?.confirmLabel ?? 'Confirm'}
+                submitting={auditSubmitting}
+                onCancel={() => {
+                    if (!auditSubmitting) {
+                        setAuditDialog(null)
+                    }
+                }}
+                onConfirm={(reason) => {
+                    if (auditDialog) {
+                        void auditDialog.onConfirm(reason)
+                    }
+                }}
+            />
+        </div>
+    )
+}
