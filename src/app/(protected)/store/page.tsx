@@ -35,6 +35,11 @@ import {
     type StatusPillType,
 } from '@/components/erp'
 import SessionContext from '@/components/auth/AuthProvider/SessionContext'
+import { TankPutAwayTab } from './_components/TankPutAwayTab'
+import { PackagingTab } from './_components/PackagingTab'
+import { DeliveriesTab } from './_components/DeliveriesTab'
+import { DeliveryNotePrintModal } from './_components/DeliveryNotePrintModal'
+import type { DeliveryRow } from './_components/store-utils'
 
 type StoreTabKey =
     | 'receiving'
@@ -353,6 +358,21 @@ export default function StorePage() {
         onConfirm: (reason: string) => Promise<void>
     } | null>(null)
     const [auditSubmitting, setAuditSubmitting] = useState(false)
+    const [fgRefreshVersion, setFgRefreshVersion] = useState(0)
+    const [printingDn, setPrintingDn] = useState<DeliveryRow | null>(null)
+
+    const handleFgDataChanged = useCallback(() => {
+        setFgRefreshVersion((v) => v + 1)
+    }, [])
+    const handleCloseAuditDialog = useCallback(() => {
+        setAuditDialog(null)
+    }, [])
+    const handleSetPageError = useCallback((err: string) => {
+        setPageError(err)
+    }, [])
+    const handleSetActionMessage = useCallback((msg: string) => {
+        setActionMessage(msg)
+    }, [])
 
     // Receiving Create/Edit Drawer
     const [recDrawerOpen, setRecDrawerOpen] = useState(false)
@@ -1641,31 +1661,42 @@ export default function StorePage() {
     )
 
     return (
-        <div className="mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6">
-            {/* Header */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                    <span
-                        aria-hidden="true"
-                        className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-subtle text-2xl text-primary"
-                    >
-                        <PiWarehouseDuotone />
-                    </span>
-                    <div>
-                        <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">
-                            Store & Cold Storage
-                        </h1>
-                        <p className="text-xs text-gray-500">
-                            RM Receiving • CS-001..003 • Strict Auto-FIFO
-                        </p>
+        <>
+            <div
+                className={
+                    printingDn
+                        ? 'no-print mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6'
+                        : 'mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6'
+                }
+            >
+                {/* Header */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                        <span
+                            aria-hidden="true"
+                            className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-subtle text-2xl text-primary"
+                        >
+                            <PiWarehouseDuotone />
+                        </span>
+                        <div>
+                            <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">
+                                Store &amp; Cold Storage
+                            </h1>
+                            <p className="text-xs text-gray-500">
+                                RM Receiving • CS-001..003 • FG Tanks • Packaging
+                                • Deliveries
+                            </p>
+                        </div>
                     </div>
-                </div>
-                <div className="flex items-center gap-2">
-                    <IconActionButton
-                        icon={<PiArrowsClockwiseDuotone />}
-                        label="Refresh store data"
-                        onClick={() => void loadAll()}
-                    />
+                    <div className="flex items-center gap-2">
+                        <IconActionButton
+                            icon={<PiArrowsClockwiseDuotone />}
+                            label="Refresh store data"
+                            onClick={() => {
+                                void loadAll()
+                                handleFgDataChanged()
+                            }}
+                        />
                     {canWrite && (
                         <Button
                             variant="solid"
@@ -1737,7 +1768,7 @@ export default function StorePage() {
                 />
             </div>
 
-            {/* Extensible Store Tabs (Tabs 1–3 Active, Tabs 4–6 Reserved for Task 5) */}
+            {/* Store Tabs (Tabs 1–6 Active) */}
             <Tabs
                 value={activeTab}
                 onChange={(val) => setActiveTab(val as StoreTabKey)}
@@ -1764,7 +1795,6 @@ export default function StorePage() {
                     {STORE_EXTENSION_TABS.map((tab) => (
                         <Tabs.TabNav
                             key={tab.key}
-                            disabled
                             value={tab.key}
                             icon={
                                 tab.key === 'tank-put-away' ? (
@@ -1997,6 +2027,49 @@ export default function StorePage() {
                                 </div>
                             </div>
                         </div>
+                    </Tabs.TabContent>
+
+                    {/* Tab 4: FG Tank Put-Away */}
+                    <Tabs.TabContent value="tank-put-away">
+                        <TankPutAwayTab
+                            canWrite={canWrite}
+                            refreshVersion={fgRefreshVersion}
+                            onDataChanged={handleFgDataChanged}
+                            onActionMessage={handleSetActionMessage}
+                            onPageError={handleSetPageError}
+                            onOpenAuditDialog={setAuditDialog}
+                            onCloseAuditDialog={handleCloseAuditDialog}
+                            onSetAuditSubmitting={setAuditSubmitting}
+                        />
+                    </Tabs.TabContent>
+
+                    {/* Tab 5: Packaging (Strict Oil FIFO) */}
+                    <Tabs.TabContent value="packaging">
+                        <PackagingTab
+                            canWrite={canWrite}
+                            refreshVersion={fgRefreshVersion}
+                            onDataChanged={handleFgDataChanged}
+                            onActionMessage={handleSetActionMessage}
+                            onPageError={handleSetPageError}
+                            onOpenAuditDialog={setAuditDialog}
+                            onCloseAuditDialog={handleCloseAuditDialog}
+                            onSetAuditSubmitting={setAuditSubmitting}
+                        />
+                    </Tabs.TabContent>
+
+                    {/* Tab 6: Deliveries & Delivery Note A4 */}
+                    <Tabs.TabContent value="deliveries">
+                        <DeliveriesTab
+                            canWrite={canWrite}
+                            refreshVersion={fgRefreshVersion}
+                            onDataChanged={handleFgDataChanged}
+                            onActionMessage={handleSetActionMessage}
+                            onPageError={handleSetPageError}
+                            onPrintDelivery={setPrintingDn}
+                            onOpenAuditDialog={setAuditDialog}
+                            onCloseAuditDialog={handleCloseAuditDialog}
+                            onSetAuditSubmitting={setAuditSubmitting}
+                        />
                     </Tabs.TabContent>
                 </div>
             </Tabs>
@@ -2477,6 +2550,14 @@ export default function StorePage() {
                     }
                 }}
             />
-        </div>
+            </div>
+
+            {printingDn && (
+                <DeliveryNotePrintModal
+                    delivery={printingDn}
+                    onClose={() => setPrintingDn(null)}
+                />
+            )}
+        </>
     )
 }
