@@ -144,11 +144,18 @@ export async function GET(req: Request) {
             const isHeadOfFifo = headBySku.get(rec.rawMaterialSku) === rec.lotNo
 
             const cabBalances = lotCabinetBalances.get(rec.lotNo)
-            const cabinetCodes = cabBalances
+            const activeCabinetCodes = cabBalances
                 ? Array.from(cabBalances.entries())
                       .filter(([, kg]) => kg > 0)
                       .map(([cab]) => cab)
-                : rec.coldPutAways.map((pa) => pa.cabinetCode)
+                : []
+            const historicalCabinetCodes = rec.coldPutAways.map(
+                (pa) => pa.cabinetCode,
+            )
+            const cabinetCodes =
+                activeCabinetCodes.length > 0
+                    ? activeCabinetCodes
+                    : historicalCabinetCodes
 
             if (isHeadOfFifo) {
                 for (const cab of cabinetCodes) {

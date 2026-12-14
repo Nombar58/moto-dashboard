@@ -150,13 +150,45 @@ export async function PATCH(req: Request, context: RouteContext) {
             const [issues, returns] = await Promise.all([
                 tx.requisitionIssue.findMany({
                     where: { lotNo },
-                    select: { kg: true },
+                    orderBy: [{ issuedAt: 'asc' }, { id: 'asc' }],
+                    select: { kg: true, issuedAt: true },
                 }),
                 tx.requisitionReturn.findMany({
                     where: { lotNo },
                     select: { kg: true },
                 }),
             ])
+
+            if (
+                parsed.rawMaterialSku !== undefined &&
+                parsed.rawMaterialSku !== existing.rawMaterialSku &&
+                (issues.length > 0 || returns.length > 0)
+            ) {
+                throw new DomainError(
+                    409,
+                    'DOWNSTREAM_DEPENDENCY_EXISTS',
+                    `Cannot change rawMaterialSku for ${lotNo} because requisition issues or returns already reference it`,
+                    {
+                        entityType: 'RECEIVING',
+                        id: lotNo,
+                        dependencies: {
+                            requisitionIssues: issues.length,
+                            requisitionReturns: returns.length,
+                        },
+                    },
+                )
+            }
+
+            if (issues.length > 0) {
+                const earliestIssuedAt = issues[0].issuedAt
+                assertTimestampChain([
+                    {
+                        label: `requisitionIssue.issuedAt >= receiving.receivedAt (${lotNo})`,
+                        before: newReceivedAt,
+                        after: earliestIssuedAt,
+                    },
+                ])
+            }
 
             const totalIssuedKg = round3(
                 issues.reduce((sum, i) => sum + Number(i.kg), 0),

@@ -1431,4 +1431,105 @@ describe('Store RM Receiving, Cold Storage & Strict FIFO API', () => {
             'DOWNSTREAM_DEPENDENCY_EXISTS',
         )
     })
+
+    it('rejects changing rawMaterialSku or moving receivedAt past issuedAt on PATCH, and preserves historical cabinetCodes for depleted lots', async () => {
+        state.rawMaterials.set('RM-FAT-02', {
+            sku: 'RM-FAT-02',
+            name: 'Beef Kidney Fat',
+            category: 'FAT',
+            status: 'ACTIVE',
+        })
+        state.receivings.set('RM-261214-01', {
+            lotNo: 'RM-261214-01',
+            receivingNo: 'RCV-261214-001',
+            receivedAt: new Date('2026-12-14T01:00:00Z'),
+            rawMaterialSku: 'RM-FAT-01',
+            grossKg: new Prisma.Decimal(1000),
+            tareKg: new Prisma.Decimal(0),
+            netKg: new Prisma.Decimal(1000),
+            remainingKg: new Prisma.Decimal(0),
+        })
+        state.receivingSuppliers.push({
+            id: 1,
+            lotNo: 'RM-261214-01',
+            supplierCode: 'TH-MYC',
+            billedKg: new Prisma.Decimal(1000),
+            unitPrice: new Prisma.Decimal(12),
+        })
+        state.coldPutAways.push({
+            id: 1,
+            at: new Date('2026-12-14T01:15:00Z'),
+            lotNo: 'RM-261214-01',
+            cabinetCode: 'CS-001',
+            kg: new Prisma.Decimal(1000),
+        })
+        state.requisitions.set('RQ-261214-01', {
+            requisitionNo: 'RQ-261214-01',
+            requestedAt: new Date('2026-12-14T02:00:00Z'),
+            neededAt: new Date('2026-12-14T05:00:00Z'),
+            rawMaterialSku: 'RM-FAT-01',
+            kg: new Prisma.Decimal(1000),
+        })
+        state.requisitionIssues.push({
+            id: 1,
+            requisitionNo: 'RQ-261214-01',
+            round: 1,
+            issuedAt: new Date('2026-12-14T03:00:00Z'),
+            lotNo: 'RM-261214-01',
+            cabinetCode: 'CS-001',
+            kg: new Prisma.Decimal(1000),
+        })
+
+        // Changing rawMaterialSku after issue -> 409 DOWNSTREAM_DEPENDENCY_EXISTS
+        const skuChangeRes = await receivingPatch(
+            makeNextRequest('http://localhost/api/store/receivings/RM-261214-01', {
+                method: 'PATCH',
+                token: storeToken,
+                body: {
+                    rawMaterialSku: 'RM-FAT-02',
+                    reason: 'Attempt SKU change after issue',
+                },
+            }),
+            { params: Promise.resolve({ lotNo: 'RM-261214-01' }) },
+        )
+        expect(skuChangeRes.status).toBe(409)
+        expect((await skuChangeRes.json()).error.code).toBe(
+            'DOWNSTREAM_DEPENDENCY_EXISTS',
+        )
+
+        // Moving receivedAt past issuedAt without coldPutAways -> 400 INVALID_TIMESTAMP_ORDER
+        state.coldPutAways.length = 0
+        const lateReceivedAtRes = await receivingPatch(
+            makeNextRequest('http://localhost/api/store/receivings/RM-261214-01', {
+                method: 'PATCH',
+                token: storeToken,
+                body: {
+                    receivedAt: '2026-12-14T04:00:00Z',
+                    reason: 'Attempt backdate past issue',
+                },
+            }),
+            { params: Promise.resolve({ lotNo: 'RM-261214-01' }) },
+        )
+        expect(lateReceivedAtRes.status).toBe(400)
+        expect((await lateReceivedAtRes.json()).error.code).toBe(
+            'INVALID_TIMESTAMP_ORDER',
+        )
+
+        // Restore coldPutAway and check depleted lot retains CS-001 cabinetCode
+        state.coldPutAways.push({
+            id: 1,
+            at: new Date('2026-12-14T01:15:00Z'),
+            lotNo: 'RM-261214-01',
+            cabinetCode: 'CS-001',
+            kg: new Prisma.Decimal(1000),
+        })
+        const coldRes = await coldPutAwaysGet(
+            makeNextRequest('http://localhost/api/store/cold-put-aways', {
+                token: storeToken,
+            }),
+        )
+        const coldJson = await coldRes.json()
+        expect(coldRes.status).toBe(200)
+        expect(coldJson.data.lots[0].cabinetCodes).toEqual(['CS-001'])
+    })
 })

@@ -262,6 +262,35 @@ function formatKg(value: string | number | null | undefined): string {
     })
 }
 
+const BANGKOK_DATETIME_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Bangkok',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+})
+
+function extractBangkokParts(d: Date): {
+    year: string
+    month: string
+    day: string
+    hour: string
+    minute: string
+} {
+    const parts = BANGKOK_DATETIME_FORMATTER.formatToParts(d)
+    const get = (type: Intl.DateTimeFormatPartTypes) =>
+        parts.find((p) => p.type === type)?.value ?? '00'
+    return {
+        year: get('year'),
+        month: get('month'),
+        day: get('day'),
+        hour: get('hour'),
+        minute: get('minute'),
+    }
+}
+
 function formatDateTimeDisplay(value: string | null | undefined): string {
     if (!value) {
         return '—'
@@ -270,24 +299,32 @@ function formatDateTimeDisplay(value: string | null | undefined): string {
     if (Number.isNaN(d.getTime())) {
         return '—'
     }
-    return d.toISOString().slice(0, 16).replace('T', ' ')
+    const { year, month, day, hour, minute } = extractBangkokParts(d)
+    return `${year}-${month}-${day} ${hour}:${minute}`
 }
 
 function toDateTimeLocalValue(value?: string | Date | null): string {
     const d = value ? new Date(value) : new Date()
-    if (Number.isNaN(d.getTime())) {
-        return new Date().toISOString().slice(0, 16)
-    }
-    const pad = (n: number) => String(n).padStart(2, '0')
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+    const valid = Number.isNaN(d.getTime()) ? new Date() : d
+    const { year, month, day, hour, minute } = extractBangkokParts(valid)
+    return `${year}-${month}-${day}T${hour}:${minute}`
 }
 
 function toIsoStringFromLocal(value: string): string {
     if (!value) {
         return new Date().toISOString()
     }
-    const d = new Date(value)
-    return Number.isNaN(d.getTime()) ? value : d.toISOString()
+    const trimmed = value.trim()
+    // datetime-local strings lack an offset; interpret them in Asia/Bangkok (+07:00)
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(trimmed)) {
+        const withSeconds = trimmed.length === 16 ? `${trimmed}:00` : trimmed
+        const bangkokDate = new Date(`${withSeconds}+07:00`)
+        if (!Number.isNaN(bangkokDate.getTime())) {
+            return bangkokDate.toISOString()
+        }
+    }
+    const d = new Date(trimmed)
+    return Number.isNaN(d.getTime()) ? trimmed : d.toISOString()
 }
 
 export default function StorePage() {
@@ -1352,10 +1389,13 @@ export default function StorePage() {
                 enableSorting: false,
                 cell: ({ row }) => {
                     if (!canWrite || row.original.unstoredKg <= 0) {
+                        const isDepleted = Number(row.original.remainingKg) <= 0
                         return (
                             <span className="text-xs text-gray-400">
                                 {row.original.unstoredKg <= 0
-                                    ? 'Stored'
+                                    ? isDepleted
+                                        ? 'Depleted'
+                                        : 'Stored'
                                     : 'Read'}
                             </span>
                         )
