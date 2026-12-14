@@ -418,6 +418,7 @@ describe('ExecutiveDashboardPage UI', () => {
         await waitFor(() => {
             expect(fetchMock).toHaveBeenCalledWith(
                 '/api/dashboards/executive?preset=month',
+                expect.objectContaining({ signal: expect.any(AbortSignal) }),
             )
         })
 
@@ -425,6 +426,7 @@ describe('ExecutiveDashboardPage UI', () => {
         await waitFor(() => {
             expect(fetchMock).toHaveBeenCalledWith(
                 '/api/dashboards/executive?preset=today',
+                expect.objectContaining({ signal: expect.any(AbortSignal) }),
             )
         })
 
@@ -432,6 +434,7 @@ describe('ExecutiveDashboardPage UI', () => {
         await waitFor(() => {
             expect(fetchMock).toHaveBeenCalledWith(
                 '/api/dashboards/executive?preset=week',
+                expect.objectContaining({ signal: expect.any(AbortSignal) }),
             )
         })
 
@@ -439,6 +442,7 @@ describe('ExecutiveDashboardPage UI', () => {
         await waitFor(() => {
             expect(fetchMock).toHaveBeenCalledWith(
                 '/api/dashboards/executive?preset=quarter',
+                expect.objectContaining({ signal: expect.any(AbortSignal) }),
             )
         })
 
@@ -452,6 +456,7 @@ describe('ExecutiveDashboardPage UI', () => {
         await waitFor(() => {
             expect(fetchMock).toHaveBeenCalledWith(
                 '/api/dashboards/executive?preset=custom&from=2026-12-01&to=2026-12-15',
+                expect.objectContaining({ signal: expect.any(AbortSignal) }),
             )
         })
     })
@@ -584,5 +589,100 @@ describe('ExecutiveDashboardPage UI', () => {
         expect(
             screen.getByText('No RM receipts in selected range'),
         ).toBeInTheDocument()
+    })
+
+    it('aborts prior in-flight request and prevents slow earlier preset response from overwriting newer preset data', async () => {
+        const baseDto = makeSeededExecutiveDto()
+        let resolveSlowToday!: (res: Response) => void
+        let todaySignal: AbortSignal | null | undefined
+        let quarterSignal: AbortSignal | null | undefined
+
+        const fetchMock = vi.fn(
+            (input: RequestInfo | URL, init?: RequestInit) => {
+                const url = String(input)
+                if (url.includes('preset=today')) {
+                    todaySignal = init?.signal
+                    return new Promise<Response>((resolve) => {
+                        resolveSlowToday = resolve
+                    })
+                }
+                if (url.includes('preset=quarter')) {
+                    quarterSignal = init?.signal
+                    return Promise.resolve(
+                        new Response(
+                            JSON.stringify({
+                                ok: true,
+                                data: makeSeededExecutiveDto({
+                                    range: {
+                                        ...baseDto.range,
+                                        preset: 'quarter',
+                                    },
+                                    kpis: {
+                                        ...baseDto.kpis,
+                                        oilProducedKg: 99999,
+                                    },
+                                }),
+                            }),
+                            { status: 200 },
+                        ),
+                    )
+                }
+                return Promise.resolve(
+                    new Response(JSON.stringify({ ok: true, data: baseDto }), {
+                        status: 200,
+                    }),
+                )
+            },
+        )
+        vi.stubGlobal('fetch', fetchMock)
+
+        const { unmount } = render(
+            <AuthProvider session={EXEC_SESSION}>
+                <ExecutiveDashboardPage />
+            </AuthProvider>,
+        )
+
+        await waitFor(() => {
+            expect(screen.getByText('17,447.5')).toBeInTheDocument()
+        })
+
+        // Trigger slow Today request
+        fireEvent.click(screen.getByRole('button', { name: 'Today' }))
+        await waitFor(() => {
+            expect(todaySignal).toBeDefined()
+        })
+        expect(todaySignal?.aborted).toBe(false)
+
+        // Rapidly switch to Quarter before Today resolves
+        fireEvent.click(screen.getByRole('button', { name: 'Quarter' }))
+
+        await waitFor(() => {
+            expect(todaySignal?.aborted).toBe(true)
+            expect(screen.getByText('99,999')).toBeInTheDocument()
+        })
+
+        // Late out-of-order resolution from Today must be ignored
+        resolveSlowToday(
+            new Response(
+                JSON.stringify({
+                    ok: true,
+                    data: makeSeededExecutiveDto({
+                        range: { ...baseDto.range, preset: 'today' },
+                        kpis: { ...baseDto.kpis, oilProducedKg: 1111 },
+                    }),
+                }),
+                { status: 200 },
+            ),
+        )
+
+        // Wait a tick to ensure any microtask state updates would have flushed
+        await new Promise((r) => setTimeout(r, 20))
+        expect(screen.getByText('99,999')).toBeInTheDocument()
+        expect(screen.queryByText('1,111')).not.toBeInTheDocument()
+
+        // Unmount aborts any active controller
+        expect(quarterSignal?.aborted).toBe(false)
+        unmount()
+        expect(quarterSignal?.aborted).toBe(true)
     })
 })

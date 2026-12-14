@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import classNames from 'classnames'
 import {
     PiArrowsClockwiseDuotone,
@@ -100,11 +100,26 @@ export default function ExecutiveDashboardPage() {
     const [exporting, setExporting] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
+    const abortControllerRef = useRef<AbortController | null>(null)
+    const requestIdRef = useRef(0)
+
+    useEffect(() => {
+        return () => {
+            requestIdRef.current += 1
+            abortControllerRef.current?.abort()
+        }
+    }, [])
+
     const fetchDashboard = useCallback(
         async (
             targetPreset: DashboardRangePreset,
             customRange?: { from: string; to: string } | null,
         ) => {
+            const requestId = ++requestIdRef.current
+            abortControllerRef.current?.abort()
+            const controller = new AbortController()
+            abortControllerRef.current = controller
+
             setLoading(true)
             setError(null)
             try {
@@ -115,8 +130,10 @@ export default function ExecutiveDashboardPage() {
                 }
                 const res = await fetch(
                     `/api/dashboards/executive?${params.toString()}`,
+                    { signal: controller.signal },
                 )
                 const json = await res.json()
+                if (requestId !== requestIdRef.current) return
                 if (!res.ok || !json?.ok) {
                     setError(
                         extractErrorMessage(
@@ -127,10 +144,18 @@ export default function ExecutiveDashboardPage() {
                     return
                 }
                 setData(json.data as ExecutiveDashboardDto)
-            } catch {
+            } catch (err) {
+                if (
+                    requestId !== requestIdRef.current ||
+                    (err instanceof DOMException && err.name === 'AbortError')
+                ) {
+                    return
+                }
                 setError('Network error while loading executive dashboard')
             } finally {
-                setLoading(false)
+                if (requestId === requestIdRef.current) {
+                    setLoading(false)
+                }
             }
         },
         [],
@@ -145,8 +170,14 @@ export default function ExecutiveDashboardPage() {
     const handleSelectPreset = (next: DashboardRangePreset) => {
         setError(null)
         setPreset(next)
-        if (next === 'custom' && appliedCustom) {
-            void fetchDashboard('custom', appliedCustom)
+        if (next === 'custom') {
+            if (appliedCustom) {
+                void fetchDashboard('custom', appliedCustom)
+            } else {
+                requestIdRef.current += 1
+                abortControllerRef.current?.abort()
+                setLoading(false)
+            }
         }
     }
 
