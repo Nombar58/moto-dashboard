@@ -861,6 +861,45 @@ export default function StorePage() {
         })
     }
 
+    const requestDeleteRequisition = (reqRow: RequisitionRow) => {
+        setAuditDialog({
+            title: `Delete ${reqRow.requisitionNo}`,
+            confirmLabel: 'Delete RQ',
+            onConfirm: async (reason: string) => {
+                setAuditSubmitting(true)
+                try {
+                    const res = await fetch(
+                        `/api/store/requisitions/${encodeURIComponent(reqRow.requisitionNo)}`,
+                        {
+                            method: 'DELETE',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ reason }),
+                        },
+                    )
+                    const json = await res.json()
+                    if (!res.ok || !json.ok) {
+                        setPageError(
+                            extractApiErrorMessage(
+                                json,
+                                'Failed to delete requisition',
+                            ),
+                        )
+                        setAuditDialog(null)
+                        return
+                    }
+                    setAuditDialog(null)
+                    setActionMessage(`Deleted ${reqRow.requisitionNo}`)
+                    await loadAll()
+                } catch {
+                    setPageError('Network error while deleting requisition')
+                    setAuditDialog(null)
+                } finally {
+                    setAuditSubmitting(false)
+                }
+            },
+        })
+    }
+
     // ========================================================================
     // Cold Put-Away Handlers
     // ========================================================================
@@ -1280,6 +1319,16 @@ export default function StorePage() {
                         )
                     }
                     const req = row.original
+                    const hasLinkedBatch = Boolean(req.batch)
+                    const hasMovements =
+                        req.issues.length > 0 || req.returns.length > 0
+                    const canDeleteRq = !hasLinkedBatch && !hasMovements
+                    const blockers = [
+                        hasLinkedBatch ? 'Batch' : '',
+                        hasMovements ? 'Issues/Returns' : '',
+                    ]
+                        .filter(Boolean)
+                        .join(' & ')
                     return (
                         <div className="flex items-center gap-2">
                             <IconActionButton
@@ -1295,6 +1344,17 @@ export default function StorePage() {
                                     onClick={() => openReturnDrawer(req)}
                                 />
                             )}
+                            <IconActionButton
+                                icon={<PiTrashDuotone />}
+                                label={
+                                    canDeleteRq
+                                        ? `Delete ${req.requisitionNo}`
+                                        : `Cannot delete ${req.requisitionNo}: remove linked ${blockers} first`
+                                }
+                                tone="danger"
+                                disabled={!canDeleteRq}
+                                onClick={() => requestDeleteRequisition(req)}
+                            />
                         </div>
                     )
                 },

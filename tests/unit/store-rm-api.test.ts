@@ -445,6 +445,12 @@ const { mockPrisma, state } = vi.hoisted(() => {
                     )
                     .map(hydrateRequisition)
             }),
+            delete: vi.fn(async ({ where }: any) => {
+                const existing = dbState.requisitions.get(where.requisitionNo)
+                if (!existing) throw makePrismaError('P2025', 'Not found')
+                dbState.requisitions.delete(where.requisitionNo)
+                return clone(existing)
+            }),
         },
         requisitionIssue: {
             findUnique: vi.fn(async ({ where }: any) => {
@@ -652,6 +658,7 @@ import {
     GET as requisitionReturnsGet,
     POST as requisitionReturnsPost,
 } from '@/app/api/store/requisition-returns/route'
+import { DELETE as requisitionDelete } from '@/app/api/store/requisitions/[requisitionNo]/route'
 
 function makeNextRequest(
     url: string,
@@ -1531,5 +1538,79 @@ describe('Store RM Receiving, Cold Storage & Strict FIFO API', () => {
         const coldJson = await coldRes.json()
         expect(coldRes.status).toBe(200)
         expect(coldJson.data.lots[0].cabinetCodes).toEqual(['CS-001'])
+    })
+
+    it('deletes an unused Requisition with AuditLog and blocks 409 when Batch or Issues/Returns exist', async () => {
+        state.requisitions.set('RQ-261214-09', {
+            requisitionNo: 'RQ-261214-09',
+            requestedAt: new Date('2026-12-14T02:00:00Z'),
+            neededAt: new Date('2026-12-14T05:00:00Z'),
+            rawMaterialSku: 'RM-FAT-01',
+            kg: new Prisma.Decimal(500),
+        })
+
+        // Block when Batch is linked
+        state.batches.push({
+            batchNo: 'BT-261214-09',
+            requisitionNo: 'RQ-261214-09',
+            startedAt: null,
+        })
+        const blockedByBatch = await requisitionDelete(
+            makeNextRequest('http://localhost/api/store/requisitions/RQ-261214-09', {
+                method: 'DELETE',
+                token: storeToken,
+                body: { reason: 'Try delete with batch' },
+            }),
+            { params: Promise.resolve({ requisitionNo: 'RQ-261214-09' }) },
+        )
+        expect(blockedByBatch.status).toBe(409)
+        expect((await blockedByBatch.json()).error.code).toBe(
+            'DOWNSTREAM_DEPENDENCY_EXISTS',
+        )
+
+        // Remove Batch link, add RequisitionIssue -> still blocked 409
+        state.batches.length = 0
+        state.requisitionIssues.push({
+            id: 99,
+            requisitionNo: 'RQ-261214-09',
+            round: 1,
+            issuedAt: new Date('2026-12-14T03:00:00Z'),
+            lotNo: 'RM-261214-01',
+            cabinetCode: 'CS-001',
+            kg: new Prisma.Decimal(100),
+        })
+        const blockedByIssue = await requisitionDelete(
+            makeNextRequest('http://localhost/api/store/requisitions/RQ-261214-09', {
+                method: 'DELETE',
+                token: storeToken,
+                body: { reason: 'Try delete with issue' },
+            }),
+            { params: Promise.resolve({ requisitionNo: 'RQ-261214-09' }) },
+        )
+        expect(blockedByIssue.status).toBe(409)
+        expect((await blockedByIssue.json()).error.code).toBe(
+            'DOWNSTREAM_DEPENDENCY_EXISTS',
+        )
+
+        // Remove issue -> delete succeeds & writes DELETE AuditLog
+        state.requisitionIssues.length = 0
+        const okRes = await requisitionDelete(
+            makeNextRequest('http://localhost/api/store/requisitions/RQ-261214-09', {
+                method: 'DELETE',
+                token: storeToken,
+                body: { reason: 'Cancelled unused requisition' },
+            }),
+            { params: Promise.resolve({ requisitionNo: 'RQ-261214-09' }) },
+        )
+        expect(okRes.status).toBe(200)
+        expect(state.requisitions.has('RQ-261214-09')).toBe(false)
+        expect(
+            state.auditLogs.some(
+                (a) =>
+                    a.action === AuditAction.DELETE &&
+                    a.entityType === 'Requisition' &&
+                    a.entityId === 'RQ-261214-09',
+            ),
+        ).toBe(true)
     })
 })

@@ -237,6 +237,8 @@ export async function DELETE(req: Request, context: RouteContext) {
         const { reason } = ProductionAuditReasonBodySchema.parse(raw)
         const ip = getClientIp(req)
 
+        let deletedRequisitionNo: string | null = null
+
         await prisma.$transaction(async (tx) => {
             const existing = await tx.batch.findUnique({
                 where: { batchNo },
@@ -259,9 +261,29 @@ export async function DELETE(req: Request, context: RouteContext) {
                 reason,
                 ipAddress: ip,
             })
+
+            const reqRow = existing.requisition
+            const hasMovements =
+                (reqRow?.issues?.length ?? 0) > 0 ||
+                (reqRow?.returns?.length ?? 0) > 0
+            if (reqRow && !hasMovements) {
+                await tx.requisition.delete({
+                    where: { requisitionNo: existing.requisitionNo },
+                })
+                await writeAuditLog(tx, {
+                    userId: session.userId,
+                    action: AuditAction.DELETE,
+                    entityType: 'Requisition',
+                    entityId: existing.requisitionNo,
+                    before: reqRow,
+                    reason: `Auto-deleted with batch ${batchNo}: ${reason}`,
+                    ipAddress: ip,
+                })
+                deletedRequisitionNo = existing.requisitionNo
+            }
         })
 
-        return apiOk({ deleted: true, batchNo })
+        return apiOk({ deleted: true, batchNo, deletedRequisitionNo })
     } catch (err) {
         return handleApiError(err)
     }

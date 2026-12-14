@@ -302,6 +302,12 @@ const { mockPrisma, state } = vi.hoisted(() => {
                 dbState.requisitions.set(row.requisitionNo, row)
                 return hydrateRequisition(row)
             }),
+            delete: vi.fn(async ({ where }: any) => {
+                const existing = dbState.requisitions.get(where.requisitionNo)
+                if (!existing) throw makePrismaError('P2025', 'Not found')
+                dbState.requisitions.delete(where.requisitionNo)
+                return clone(existing)
+            }),
         },
         batch: {
             findUnique: vi.fn(async ({ where }: any) => {
@@ -1253,7 +1259,7 @@ describe('Menu 6 Production APIs', () => {
             expect(blockedByQa.status).toBe(409)
             state.qaInspections = []
 
-            // Allow delete when no downstream dependencies exist
+            // Allow delete when no downstream dependencies exist and auto-delete unused linked RQ
             const deleted = await deleteBatch(
                 await makeReq('DELETE', `/api/production/batches/${batch.batchNo}`, 1, {
                     reason: 'Cancelled before production',
@@ -1261,7 +1267,45 @@ describe('Menu 6 Production APIs', () => {
                 { params: Promise.resolve({ batchNo: batch.batchNo }) },
             )
             expect(deleted.status).toBe(200)
+            const deletedJson = await deleted.json()
+            expect(deletedJson.data.deletedRequisitionNo).toBe(batch.requisitionNo)
             expect(state.batches.has(batch.batchNo)).toBe(false)
+            expect(state.requisitions.has(batch.requisitionNo)).toBe(false)
+
+            // Deleting a Batch whose RQ already has an issue keeps the RQ (preserved for FIFO reversal)
+            const createdWithIssue = await createBatch(
+                await makeReq('POST', '/api/production/batches', 1, {
+                    batchDate: '2026-12-10T08:00:00+07:00',
+                    batchType: 'NORMAL',
+                    source: 'UNKNOWN',
+                    autoRequisition: {
+                        rawMaterialSku: 'RM-BEEF-FAT',
+                        kg: 1000,
+                    },
+                }),
+            )
+            expect(createdWithIssue.status).toBe(201)
+            const batch2 = (await createdWithIssue.json()).data
+            state.requisitionIssues.push({
+                id: 50,
+                requisitionNo: batch2.requisitionNo,
+                round: 1,
+                lotNo: 'RM-261209-01',
+                cabinetCode: 'CS-001',
+                kg: new Prisma.Decimal(500),
+                issuedAt: new Date('2026-12-10T03:00:00Z'),
+            })
+            const deleted2 = await deleteBatch(
+                await makeReq('DELETE', `/api/production/batches/${batch2.batchNo}`, 1, {
+                    reason: 'Cancel batch only',
+                }),
+                { params: Promise.resolve({ batchNo: batch2.batchNo }) },
+            )
+            expect(deleted2.status).toBe(200)
+            const deleted2Json = await deleted2.json()
+            expect(deleted2Json.data.deletedRequisitionNo).toBeNull()
+            expect(state.batches.has(batch2.batchNo)).toBe(false)
+            expect(state.requisitions.has(batch2.requisitionNo)).toBe(true)
         })
     })
 
