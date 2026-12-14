@@ -252,6 +252,13 @@ describe('Store RM Receiving RCV Grouping & A4 Slip Print UI', () => {
         expect(container.textContent).not.toContain('มูลค่ารวมทั้งสิ้น')
         expect(container.textContent).not.toContain('จำนวนเงิน')
         expect(container.textContent).not.toContain('THB')
+        expect(container.textContent).not.toContain('ผู้ส่งวัตถุดิบ / พนักงานขับรถ')
+        expect(
+            screen.getByText('ผู้รับวัตถุดิบ (Store Receiver)'),
+        ).toBeInTheDocument()
+        expect(
+            screen.getByText('หัวหน้าคลัง / ผู้ตรวจสอบ'),
+        ).toBeInTheDocument()
         expect(container.textContent).not.toMatch(EMOJI_REGEX)
 
         // Switch RCV via selector dropdown -> RCV-260801-001

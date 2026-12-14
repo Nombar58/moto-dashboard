@@ -343,15 +343,18 @@ export function ReceivingSlipPrintModal({
                     )}
 
                     {/* Signature Block */}
-                    <div className="grid grid-cols-3 gap-6 pt-10 text-center">
-                        <div className="border-t border-gray-400 pt-2">
-                            ผู้ส่งวัตถุดิบ / พนักงานขับรถ
+                    <div className="grid grid-cols-2 gap-16 px-8 pt-24 text-center">
+                        <div>
+                            <div className="h-12" />
+                            <div className="border-t border-gray-400 pt-2">
+                                ผู้รับวัตถุดิบ (Store Receiver)
+                            </div>
                         </div>
-                        <div className="border-t border-gray-400 pt-2">
-                            ผู้รับวัตถุดิบ (Store Receiver)
-                        </div>
-                        <div className="border-t border-gray-400 pt-2">
-                            หัวหน้าคลัง / ผู้ตรวจสอบ
+                        <div>
+                            <div className="h-12" />
+                            <div className="border-t border-gray-400 pt-2">
+                                หัวหน้าคลัง / ผู้ตรวจสอบ
+                            </div>
                         </div>
                     </div>
                 </div>
