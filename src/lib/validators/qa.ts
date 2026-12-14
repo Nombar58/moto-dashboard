@@ -100,7 +100,7 @@ export const CreateQaInspectionSchema = z
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
                     path: ['mcPct'],
-                    message: '%M&I is required for oil inspection',
+                    message: '%MC is required for oil inspection',
                 })
             }
         }

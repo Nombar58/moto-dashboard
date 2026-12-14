@@ -701,19 +701,37 @@ describe('Wave 2 Task 3: Icon-First Auth, Profile, Admin Users & Role-Aware Shel
     })
 
     describe('RBAC Navigation, SideNav, Header & Protected Layout', () => {
-        it('filters navigationTree by role and maps department dashboard path', () => {
+        it('filters navigationTree by role and builds Department sub-menus', () => {
             const storeNav = getNavigationForRole('STORE', 'STORE')
             const storePaths = storeNav.map((n) => n.path)
             expect(storePaths).not.toContain('/admin/users')
             expect(storePaths).not.toContain('/dashboard/executive')
-            expect(storePaths).toContain('/dashboard/departments/store')
             expect(storePaths).toContain('/store')
             expect(storePaths).toContain('/profile')
+
+            const storeDeptCollapse = storeNav.find(
+                (n) => n.key === 'deptDashboard',
+            )
+            expect(storeDeptCollapse).toBeDefined()
+            expect(storeDeptCollapse?.subMenu.map((s) => s.path)).toEqual([
+                '/dashboard/departments/store',
+            ])
 
             const adminNav = getNavigationForRole('SUPER_ADMIN', 'ALL')
             const adminPaths = adminNav.map((n) => n.path)
             expect(adminPaths).toContain('/admin/users')
             expect(adminPaths).toContain('/dashboard/executive')
+
+            const adminDeptCollapse = adminNav.find(
+                (n) => n.key === 'deptDashboard',
+            )
+            expect(adminDeptCollapse?.subMenu.map((s) => s.path)).toEqual([
+                '/dashboard/departments/purchase',
+                '/dashboard/departments/planning',
+                '/dashboard/departments/store',
+                '/dashboard/departments/production',
+                '/dashboard/departments/qa',
+            ])
         })
 
         it('SideNav hides /admin/users for non-SUPER_ADMIN roles and renders it for SUPER_ADMIN', () => {
@@ -727,7 +745,9 @@ describe('Wave 2 Task 3: Icon-First Auth, Profile, Admin Users & Role-Aware Shel
             )
 
             expect(screen.queryByText('Users')).not.toBeInTheDocument()
-            expect(screen.getByText('Store')).toBeInTheDocument()
+            expect(screen.getAllByText('Store').length).toBeGreaterThanOrEqual(
+                2,
+            )
 
             const adminNav = getNavigationForRole('SUPER_ADMIN', 'ALL')
             rerender(

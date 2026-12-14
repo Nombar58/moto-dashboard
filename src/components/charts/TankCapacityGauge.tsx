@@ -48,7 +48,7 @@ function getTankLevel(utilizationPct: number): {
     }
 }
 
-function buildRadialOptions(color: string, label: string): ApexOptions {
+function buildRadialOptions(color: string, label: string, pctDisplay: string): ApexOptions {
     return {
         chart: {
             type: 'radialBar',
@@ -59,22 +59,20 @@ function buildRadialOptions(color: string, label: string): ApexOptions {
             radialBar: {
                 startAngle: -135,
                 endAngle: 135,
-                hollow: { size: '62%' },
+                hollow: { size: '64%' },
                 track: { background: '#E2E8F0' },
                 dataLabels: {
                     name: {
-                        show: true,
-                        fontSize: '10px',
-                        color: '#64748B',
-                        offsetY: 18,
+                        show: false,
                     },
                     value: {
                         show: true,
-                        fontSize: '15px',
+                        fontSize: '16px',
                         fontWeight: 700,
-                        offsetY: -10,
-                        formatter: (val: number) =>
-                            Number.isFinite(val) ? `${val.toFixed(1)}%` : '0%',
+                        fontFamily: 'var(--font-mono, monospace)',
+                        color: '#111827',
+                        offsetY: 6,
+                        formatter: () => pctDisplay,
                     },
                 },
             },
@@ -146,11 +144,11 @@ export function TankCapacityGauge({
                                     </span>
                                     <span
                                         className={classNames(
-                                            'rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums',
+                                            'rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide',
                                             meta.badgeClass,
                                         )}
                                     >
-                                        {pctDisplay}
+                                        {meta.badgeLabel}
                                     </span>
                                 </div>
 
@@ -161,6 +159,7 @@ export function TankCapacityGauge({
                                         options={buildRadialOptions(
                                             meta.color,
                                             meta.badgeLabel,
+                                            pctDisplay,
                                         )}
                                         series={[pctValue]}
                                     />

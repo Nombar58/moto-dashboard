@@ -140,6 +140,21 @@ function buildFetchMock(options?: {
                     },
                 ],
             },
+            consolidationAverages: [
+                {
+                    clLotNo: 'CL-261210-01',
+                    consolidatedAt: '2026-12-10T08:00:00.000Z',
+                    destTankCode: 'TANK-01',
+                    outputKg: 1000,
+                    remainingKg: 1000,
+                    ffaPct: 0.48,
+                    mcPct: 0.14,
+                    specCode: 'FG-OIL',
+                    specVersion: 1,
+                    result: 'PASS',
+                    sourceCount: 2,
+                },
+            ],
             pendingCoaDeliveries: [
                 {
                     deliveryNo: 'DN-261210-02',
@@ -349,6 +364,10 @@ describe('QaPage UI', () => {
             expect(screen.getByText('FG-BT-261210-01')).toBeInTheDocument()
             expect(screen.getByText('FG-BT-261210-02')).toBeInTheDocument()
             expect(screen.getByText('CK-261210-01')).toBeInTheDocument()
+            expect(screen.getByText('%MC')).toBeInTheDocument()
+            expect(
+                screen.getByTestId('cl-weighted-averages'),
+            ).toHaveTextContent('CL-261210-01')
         })
 
         // Retest button opens drawer prefilled for FG-BT-261210-01

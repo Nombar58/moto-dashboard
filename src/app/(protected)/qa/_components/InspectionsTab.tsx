@@ -31,6 +31,7 @@ import {
     toDateTimeLocalValue,
     toIsoStringFromLocal,
     type AuditDialogRequest,
+    type ConsolidationAverageItem,
     type PendingConsolidationItem,
     type PendingCracklingItem,
     type PendingFinishGoodItem,
@@ -46,6 +47,7 @@ export interface InspectionsTabProps {
     options: QaInspectionOptions
     pendingFinishGoods: PendingFinishGoodItem[]
     pendingConsolidations: PendingConsolidationItem[]
+    consolidationAverages?: ConsolidationAverageItem[]
     pendingCracklingLots: PendingCracklingItem[]
     onDataChanged: () => void
     onActionMessage: (msg: string) => void
@@ -67,6 +69,7 @@ export function InspectionsTab({
     options,
     pendingFinishGoods,
     pendingConsolidations,
+    consolidationAverages = [],
     pendingCracklingLots,
     onDataChanged,
     onActionMessage,
@@ -197,7 +200,7 @@ export function InspectionsTab({
                 return
             }
             if (mcPctInput.trim() === '' || !Number.isFinite(mc)) {
-                setFormError('%M&I is required for oil inspection')
+                setFormError('%MC is required for oil inspection')
                 return
             }
         }
@@ -438,7 +441,7 @@ export function InspectionsTab({
             },
             {
                 id: 'mcPct',
-                header: '%M&I',
+                header: '%MC',
                 accessorFn: (r) => (r.mcPct != null ? Number(r.mcPct) : -1),
                 cell: ({ row }) => (
                     <span className="font-mono text-xs tabular-nums">
@@ -529,7 +532,7 @@ export function InspectionsTab({
                                 Pending QA Queue
                             </h2>
                             <p className="text-xs text-gray-500">
-                                Production &amp; crackling lots awaiting lab inspection
+                                Production &amp; crackling lots awaiting lab inspection (CL-* uses weighted average)
                             </p>
                         </div>
                     </div>
@@ -649,6 +652,76 @@ export function InspectionsTab({
                     </div>
                 )}
             </div>
+
+            {/* CL-* Weighted Average Quality */}
+            {consolidationAverages.length > 0 && (
+                <div
+                    data-testid="cl-weighted-averages"
+                    className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+                >
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                            <span
+                                aria-hidden="true"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary-subtle text-lg text-primary"
+                            >
+                                <PiFlaskDuotone />
+                            </span>
+                            <div>
+                                <h2 className="text-sm font-bold text-gray-900 dark:text-gray-100">
+                                    Consolidation Lots — Weighted Average (%FFA / %MC)
+                                </h2>
+                                <p className="text-xs text-gray-500">
+                                    Auto-calculated from source FG-BT-* batch inspections
+                                </p>
+                            </div>
+                        </div>
+                        <Tag className="border-primary/20 bg-primary-subtle font-mono text-xs text-primary">
+                            {consolidationAverages.length} lots
+                        </Tag>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                        {consolidationAverages.map((cl) => (
+                            <div
+                                key={cl.clLotNo}
+                                className="flex items-center justify-between gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 dark:border-gray-700 dark:bg-gray-900/40"
+                            >
+                                <div className="min-w-0 space-y-0.5">
+                                    <div className="flex items-center gap-1.5">
+                                        <span className="truncate font-mono text-xs font-bold text-gray-900 dark:text-gray-100">
+                                            {cl.clLotNo}
+                                        </span>
+                                        <StatusPill status={cl.result} />
+                                    </div>
+                                    <div className="font-mono text-[11px] tabular-nums text-gray-600 dark:text-gray-300">
+                                        FFA {formatPct(cl.ffaPct)} · MC{' '}
+                                        {formatPct(cl.mcPct)}
+                                    </div>
+                                    <div className="font-mono text-[10px] tabular-nums text-gray-500">
+                                        {cl.destTankCode} ·{' '}
+                                        {formatKg(cl.outputKg)} kg · Avg (
+                                        {cl.sourceCount} batches)
+                                    </div>
+                                </div>
+                                {canWrite && (
+                                    <IconActionButton
+                                        icon={<PiFlaskDuotone />}
+                                        label={`Override ${cl.clLotNo} with lab test`}
+                                        tone="neutral"
+                                        onClick={() =>
+                                            openCreateDrawer({
+                                                stage: 'POST_CONSOLIDATION',
+                                                lotNo: cl.clLotNo,
+                                            })
+                                        }
+                                    />
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
 
             {/* Inspections Table */}
             <ErpDataTable
@@ -807,7 +880,7 @@ export function InspectionsTab({
                                 label={`%FFA (Spec <= ${
                                     activeOilSpec?.maxFfaPct != null
                                         ? Number(activeOilSpec.maxFfaPct).toFixed(2)
-                                        : '0.50'
+                                        : '5.00'
                                 }%)`}
                                 asterisk
                             >
@@ -825,10 +898,10 @@ export function InspectionsTab({
                                 />
                             </FormItem>
                             <FormItem
-                                label={`%M&I (Spec <= ${
+                                label={`%MC (Spec <= ${
                                     activeOilSpec?.maxMcPct != null
                                         ? Number(activeOilSpec.maxMcPct).toFixed(2)
-                                        : '0.20'
+                                        : '2.00'
                                 }%)`}
                                 asterisk
                             >

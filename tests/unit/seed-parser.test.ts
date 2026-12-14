@@ -95,7 +95,11 @@ describe('parseAuditWorkbook', () => {
 
   it('evaluates QA PASS/FAIL and resolves 1-based retestOfRow to target inspection index', async () => {
     const real = await parseAuditWorkbook(REAL_WORKBOOK_PATH)
-    expect(real.qaInspections[0].result).toBe('FAIL') // ffa 1.7 > 0.50
+    expect(real.qaInspections[0].result).toBe('PASS') // ffa 1.7 <= 5.00 and mc <= 2.00
+    const failedOil = real.qaInspections.find(
+      (q) => q.specCode === 'FG-OIL' && (q.ffaPct ?? 0) > 5.0
+    )
+    expect(failedOil?.result).toBe('FAIL')
     expect(real.qaInspections[0].retestOfIndex).toBeNull()
 
     const ckPass = real.qaInspections.find((q) => q.specCode === 'CK-MOIST')
@@ -128,7 +132,7 @@ describe('parseAuditWorkbook', () => {
         'QaInspections',
         ['lotNo', 'stage', 'inspectedAt', 'specCode', 'ffaPct', 'mcPct', 'moisturePct', 'retestOfRow'],
         [
-          ['FG-BT-1', 'POST_PRODUCTION', '2026-06-10 12:30', 'FG-OIL', 0.85, 0.25, null, null],
+          ['FG-BT-1', 'POST_PRODUCTION', '2026-06-10 12:30', 'FG-OIL', 5.85, 0.25, null, null],
           ['FG-BT-1', 'POST_PRODUCTION', '2026-06-10 13:30', 'FG-OIL', 0.40, 0.15, null, 2],
         ],
       ],

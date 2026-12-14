@@ -619,7 +619,7 @@ describe('DepartmentDashboardPage UI', () => {
         expect(fullText).not.toMatch(EMOJI_REGEX)
     })
 
-    it('renders QA dashboard with Pending FG/CK queue, %FFA/%M&I/%Moisture vs Specs, and Pending COA deliveries', async () => {
+    it('renders QA dashboard with Pending FG/CK queue, %FFA/%MC/%Moisture vs Specs, and Pending COA deliveries', async () => {
         mockDeptParam = 'qa'
         const dto = makeQaDto()
         vi.stubGlobal(

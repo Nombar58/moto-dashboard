@@ -77,7 +77,7 @@ function computeSingleWeightedMetric(
 }
 
 /**
- * Computes kg-weighted average %FFA and %M&I across consolidation source batches,
+ * Computes kg-weighted average %FFA and %MC across consolidation source batches,
  * ignoring null metrics safely per metric and guarding `totalKg <= 0`.
  */
 export function computeWeightedCoaMetrics(
@@ -140,7 +140,7 @@ export function computeWeightedCoaMetrics(
  * Selects the latest effective QA inspection (excluding rows superseded by a retest)
  * sorted newest-first by `(inspectedAt DESC, id DESC)`.
  */
-function pickEffectiveInspection(rows: QaInspectionRow[]): QaInspectionRow | null {
+export function pickEffectiveInspection(rows: QaInspectionRow[]): QaInspectionRow | null {
     if (rows.length === 0) {
         return null
     }

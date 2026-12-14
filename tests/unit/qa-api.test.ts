@@ -189,6 +189,13 @@ const { mockPrisma, state } = vi.hoisted(() => {
             }
         }
         if (where.stage !== undefined && row.stage !== where.stage) return false
+        if (where.specCode !== undefined && row.specCode !== where.specCode)
+            return false
+        if (
+            where.specVersion !== undefined &&
+            row.specVersion !== where.specVersion
+        )
+            return false
         if (where.result !== undefined && row.result !== where.result)
             return false
         if (where.retestOfId !== undefined && row.retestOfId !== where.retestOfId)
@@ -869,8 +876,8 @@ function seedBaseline() {
             specCode: 'FG-OIL',
             specVersion: 1,
             stage: QaStage.POST_PRODUCTION,
-            maxFfaPct: new Prisma.Decimal('0.50'),
-            maxMcPct: new Prisma.Decimal('0.20'),
+            maxFfaPct: new Prisma.Decimal('5.00'),
+            maxMcPct: new Prisma.Decimal('2.00'),
             maxMoisturePct: null,
             active: true,
         },
@@ -1070,7 +1077,7 @@ describe('QA & COA API endpoints', () => {
             const earlyBody = await earlyRes.json()
             expect(earlyBody.error.code).toBe('INVALID_TIMESTAMP_ORDER')
 
-            // Boundary PASS (0.50 / 0.20)
+            // Boundary PASS (5.00 / 2.00)
             const passRes = await createInspectionHandler(
                 await makeReq(
                     'http://localhost/api/qa/inspections',
@@ -1080,8 +1087,8 @@ describe('QA & COA API endpoints', () => {
                         lotNo: 'FG-BT-261210-01',
                         stage: 'POST_PRODUCTION',
                         inspectedAt: '2026-12-10T04:00:00.000Z',
-                        ffaPct: 0.5,
-                        mcPct: 0.2,
+                        ffaPct: 5.0,
+                        mcPct: 2.0,
                     },
                 ),
             )
@@ -1091,7 +1098,7 @@ describe('QA & COA API endpoints', () => {
             expect(passBody.data.specCode).toBe('FG-OIL')
             expect(passBody.data.specVersion).toBe(1)
 
-            // FAIL when ffaPct > 0.50
+            // FAIL when ffaPct > 5.00
             const failRes = await createInspectionHandler(
                 await makeReq(
                     'http://localhost/api/qa/inspections',
@@ -1101,7 +1108,7 @@ describe('QA & COA API endpoints', () => {
                         lotNo: 'FG-BT-261210-02',
                         stage: 'POST_PRODUCTION',
                         inspectedAt: '2026-12-10T07:00:00.000Z',
-                        ffaPct: 0.65,
+                        ffaPct: 5.5,
                         mcPct: 0.18,
                     },
                 ),
@@ -1208,7 +1215,7 @@ describe('QA & COA API endpoints', () => {
                     'PATCH',
                     1,
                     {
-                        ffaPct: 0.55,
+                        ffaPct: 5.55,
                         reason: 'Correct titration reading',
                     },
                 ),
@@ -1333,11 +1340,55 @@ describe('QA & COA API endpoints', () => {
                 await makeReq('http://localhost/api/qa/specs', 'POST', 1, {
                     specCode: 'CK-MOIST',
                     stage: 'POST_PRODUCTION',
-                    maxFfaPct: 0.5,
-                    maxMcPct: 0.2,
+                    maxFfaPct: 5.0,
+                    maxMcPct: 2.0,
                 }),
             )
             expect(mismatchedCkSpec.status).toBe(400)
+
+            // Auto-weighted CL-* average: inspect second source batch and verify CL-261210-01 moves out of pendingConsolidations into consolidationAverages
+            await createInspectionHandler(
+                await makeReq(
+                    'http://localhost/api/qa/inspections',
+                    'POST',
+                    1,
+                    {
+                        lotNo: 'FG-BT-261210-02',
+                        stage: 'POST_PRODUCTION',
+                        inspectedAt: '2026-12-10T07:00:00.000Z',
+                        ffaPct: 0.6,
+                        mcPct: 0.2,
+                    },
+                ),
+            )
+            const clSummaryRes = await getQaSummaryHandler(
+                await makeReq('http://localhost/api/qa/summary', 'GET', 1),
+            )
+            const clSummaryBody = await clSummaryRes.json()
+            expect(
+                clSummaryBody.data.pendingQueue.consolidations,
+            ).toHaveLength(0)
+            expect(clSummaryBody.data.consolidationAverages).toHaveLength(1)
+            expect(clSummaryBody.data.consolidationAverages[0]).toMatchObject({
+                clLotNo: 'CL-261210-01',
+                ffaPct: 0.48,
+                mcPct: 0.14,
+                result: QaResult.PASS,
+                sourceCount: 2,
+            })
+
+            // Updating Spec threshold via PATCH /api/qa/specs re-evaluates existing inspections using that specVersion
+            await patchSpecHandler(
+                await makeReq('http://localhost/api/qa/specs', 'PATCH', 1, {
+                    id: v1.id,
+                    maxFfaPct: 0.5,
+                    reason: 'Tighten v1 back to 0.50%',
+                }),
+            )
+            const bt2Inspect = state.qaInspections.find(
+                (i) => i.lotNo === 'FG-BT-261210-02',
+            )
+            expect(bt2Inspect?.result).toBe(QaResult.FAIL)
         })
 
         it('keeps deliveries with only VOID COAs in pendingCoaDeliveries and excludes deliveries with ISSUED COAs', async () => {
@@ -1409,7 +1460,7 @@ describe('QA & COA API endpoints', () => {
 
     describe('COA Generation (Weighted Batch Average) & A4 Print', () => {
         it('auto-fills kg-weighted average lab values when POST_CONSOLIDATION is absent and generates A4 print payload', async () => {
-            // Batch 1 (600 kg): FFA 0.40, M&I 0.10
+            // Batch 1 (600 kg): FFA 0.40, MC 0.10
             await createInspectionHandler(
                 await makeReq(
                     'http://localhost/api/qa/inspections',
@@ -1424,7 +1475,7 @@ describe('QA & COA API endpoints', () => {
                     },
                 ),
             )
-            // Batch 2 (400 kg): FFA 0.65, M&I 0.20
+            // Batch 2 (400 kg): FFA 0.65, MC 0.20
             await createInspectionHandler(
                 await makeReq(
                     'http://localhost/api/qa/inspections',
@@ -1441,7 +1492,7 @@ describe('QA & COA API endpoints', () => {
             )
 
             // Weighted FFA = (600*0.40 + 400*0.65)/1000 = 500/1000 = 0.50
-            // Weighted M&I = (600*0.10 + 400*0.20)/1000 = 140/1000 = 0.14
+            // Weighted MC = (600*0.10 + 400*0.20)/1000 = 140/1000 = 0.14
             const coaRes = await createCoaHandler(
                 await makeReq('http://localhost/api/qa/coa', 'POST', 1, {
                     issuedAt: '2026-12-10T11:00:00.000Z',

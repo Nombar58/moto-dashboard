@@ -3,7 +3,12 @@ import { prisma } from '@/lib/db'
 import { apiOk, handleApiError } from '@/lib/api/response'
 import { requirePermission } from '@/lib/auth/rbac'
 import { requireActiveSession } from '@/lib/auth/session'
-import { round2 } from '@/lib/domain/coa'
+import {
+    computeWeightedCoaMetrics,
+    pickEffectiveInspection,
+    round2,
+} from '@/lib/domain/coa'
+import { evaluateQaInspectionResult } from '@/lib/domain/qa'
 
 const BANGKOK_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Bangkok',
@@ -38,6 +43,7 @@ export async function GET(req: Request) {
             inspections,
             finishGoods,
             consolidations,
+            consolidationSources,
             cracklingLots,
             pendingCoaDeliveries,
             activeSpecs,
@@ -51,6 +57,9 @@ export async function GET(req: Request) {
             }),
             prisma.consolidation.findMany({
                 orderBy: [{ consolidatedAt: 'desc' }, { clLotNo: 'desc' }],
+            }),
+            prisma.consolidationSource.findMany({
+                orderBy: [{ clLotNo: 'asc' }, { lotNo: 'asc' }],
             }),
             prisma.cracklingLot.findMany({
                 orderBy: [{ collectedAt: 'desc' }, { ckLotNo: 'desc' }],
@@ -132,15 +141,113 @@ export async function GET(req: Request) {
                 cracklingKg: Number(fg.cracklingKg),
             }))
 
-        const pendingConsolidations = consolidations
-            .filter((cl) => !inspectedPostClLots.has(cl.clLotNo))
-            .map((cl) => ({
+        const postProdByLot = new Map<string, typeof inspections>()
+        for (const row of inspections) {
+            if (row.stage !== QaStage.POST_PRODUCTION) continue
+            const list = postProdByLot.get(row.lotNo) ?? []
+            list.push(row)
+            postProdByLot.set(row.lotNo, list)
+        }
+        const effectivePostProdByLot = new Map<string, (typeof inspections)[number]>()
+        for (const [lotNo, rows] of postProdByLot.entries()) {
+            const eff = pickEffectiveInspection(rows)
+            if (eff) {
+                const matched = rows.find((r) => r.id === eff.id)
+                if (matched) effectivePostProdByLot.set(lotNo, matched)
+            }
+        }
+
+        const sourcesByCl = new Map<string, typeof consolidationSources>()
+        for (const src of consolidationSources) {
+            const list = sourcesByCl.get(src.clLotNo) ?? []
+            list.push(src)
+            sourcesByCl.set(src.clLotNo, list)
+        }
+
+        const activeOilSpec =
+            activeSpecs.find((s) => s.specCode === 'FG-OIL') ?? {
+                id: 0,
+                specCode: 'FG-OIL',
+                specVersion: 1,
+                stage: QaStage.POST_PRODUCTION,
+                maxFfaPct: 5.0,
+                maxMcPct: 2.0,
+                maxMoisturePct: null,
+                active: true,
+            }
+
+        const pendingConsolidations: Array<{
+            clLotNo: string
+            consolidatedAt: Date
+            destTankCode: string
+            outputKg: number
+            remainingKg: number
+        }> = []
+
+        const consolidationAverages: Array<{
+            clLotNo: string
+            consolidatedAt: Date
+            destTankCode: string
+            outputKg: number
+            remainingKg: number
+            ffaPct: number | null
+            mcPct: number | null
+            specCode: string
+            specVersion: number
+            result: QaResult
+            sourceCount: number
+        }> = []
+
+        for (const cl of consolidations) {
+            if (inspectedPostClLots.has(cl.clLotNo)) continue
+            const sources = sourcesByCl.get(cl.clLotNo) ?? []
+            const weightedInputs = sources.map((src) => {
+                const eff = effectivePostProdByLot.get(src.lotNo)
+                return {
+                    kg: Number(src.kg),
+                    ffaPct: eff?.ffaPct != null ? Number(eff.ffaPct) : null,
+                    mcPct: eff?.mcPct != null ? Number(eff.mcPct) : null,
+                }
+            })
+
+            const hasAnySourceMetric = weightedInputs.some(
+                (w) =>
+                    w.kg > 0 && (w.ffaPct !== null || w.mcPct !== null),
+            )
+            if (hasAnySourceMetric) {
+                const weighted = computeWeightedCoaMetrics(weightedInputs)
+                if (weighted.ffaPct !== null && weighted.mcPct !== null) {
+                    const result = evaluateQaInspectionResult(activeOilSpec, {
+                        stage: QaStage.POST_CONSOLIDATION,
+                        ffaPct: weighted.ffaPct,
+                        mcPct: weighted.mcPct,
+                        moisturePct: null,
+                    })
+                    consolidationAverages.push({
+                        clLotNo: cl.clLotNo,
+                        consolidatedAt: cl.consolidatedAt,
+                        destTankCode: cl.destTankCode,
+                        outputKg: Number(cl.outputKg),
+                        remainingKg: Number(cl.remainingKg),
+                        ffaPct: weighted.ffaPct,
+                        mcPct: weighted.mcPct,
+                        specCode: activeOilSpec.specCode,
+                        specVersion: activeOilSpec.specVersion,
+                        result,
+                        sourceCount: sources.length,
+                    })
+                    continue
+                }
+            }
+
+            pendingConsolidations.push({
                 clLotNo: cl.clLotNo,
                 consolidatedAt: cl.consolidatedAt,
                 destTankCode: cl.destTankCode,
                 outputKg: Number(cl.outputKg),
                 remainingKg: Number(cl.remainingKg),
-            }))
+            })
+        }
 
         const pendingCracklingLots = cracklingLots
             .filter((ck) => !inspectedCracklingLots.has(ck.ckLotNo))
@@ -266,6 +373,7 @@ export async function GET(req: Request) {
                 consolidations: pendingConsolidations,
                 cracklingLots: pendingCracklingLots,
             },
+            consolidationAverages,
             pendingCoaDeliveries,
             activeSpecs,
             weeklyTrends,

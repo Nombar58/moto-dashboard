@@ -48,6 +48,7 @@ async function computeLiveMrp(params: SimulationParams, includeOptions: boolean)
         prisma.salesOrder.findMany({
             where: { status: { notIn: ['CANCELLED', 'CLOSED'] } },
             include: {
+                customer: { select: { name: true } },
                 lines: true,
                 deliveries: {
                     include: { items: true },
@@ -96,6 +97,7 @@ async function computeLiveMrp(params: SimulationParams, includeOptions: boolean)
     const salesOrderOptions: Array<{
         soNumber: string
         customerCode: string
+        customerName: string
         targetDeliveryDate: string
         openOilKg: number
     }> = []
@@ -131,6 +133,7 @@ async function computeLiveMrp(params: SimulationParams, includeOptions: boolean)
             salesOrderOptions.push({
                 soNumber: so.soNumber,
                 customerCode: so.customerCode,
+                customerName: so.customer?.name ?? so.customerCode,
                 targetDeliveryDate: targetDeliveryDate.toISOString(),
                 openOilKg,
             })

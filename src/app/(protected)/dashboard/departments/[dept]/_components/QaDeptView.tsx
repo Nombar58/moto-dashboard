@@ -273,7 +273,7 @@ export function QaDeptView({ data }: QaDeptViewProps) {
                 </section>
             </div>
 
-            {/* Avg %FFA / %M&I / %Moisture vs Active QA Specs */}
+            {/* Avg %FFA / %MC / %Moisture vs Active QA Specs */}
             <section
                 aria-label="QA Metrics vs Active Specs"
                 className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
@@ -290,7 +290,7 @@ export function QaDeptView({ data }: QaDeptViewProps) {
                             Lab Averages vs Active QA Specs
                         </h2>
                         <p className="text-xs text-gray-500 dark:text-gray-400">
-                            %FFA, %M&amp;I, and %Moisture compared against active
+                            %FFA, %MC, and %Moisture compared against active
                             spec thresholds
                         </p>
                     </div>
@@ -303,7 +303,7 @@ export function QaDeptView({ data }: QaDeptViewProps) {
                             <Th>Stage</Th>
                             <Th className="text-right">Samples</Th>
                             <Th className="text-right">%FFA (Avg / Max)</Th>
-                            <Th className="text-right">%M&amp;I (Avg / Max)</Th>
+                            <Th className="text-right">%MC (Avg / Max)</Th>
                             <Th className="text-right">%Moisture (Avg / Max)</Th>
                             <Th>Compliance</Th>
                         </Tr>

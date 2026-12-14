@@ -1,4 +1,7 @@
-import { NAV_ITEM_TYPE_ITEM } from '@/constants/navigation.constant'
+import {
+    NAV_ITEM_TYPE_COLLAPSE,
+    NAV_ITEM_TYPE_ITEM,
+} from '@/constants/navigation.constant'
 import type { NavigationTree } from '@/@types/navigation'
 
 const ALL_ROLES = [
@@ -24,13 +27,64 @@ const navigationConfig: NavigationTree[] = [
     },
     {
         key: 'deptDashboard',
-        path: '/dashboard/departments/production',
+        path: '',
         title: 'Departments',
         translateKey: 'nav.deptDashboard',
         icon: 'deptDashboard',
-        type: NAV_ITEM_TYPE_ITEM,
+        type: NAV_ITEM_TYPE_COLLAPSE,
         authority: ALL_ROLES,
-        subMenu: [],
+        subMenu: [
+            {
+                key: 'deptPurchase',
+                path: '/dashboard/departments/purchase',
+                title: 'Purchase',
+                translateKey: 'nav.deptPurchase',
+                icon: 'purchase',
+                type: NAV_ITEM_TYPE_ITEM,
+                authority: ['SUPER_ADMIN', 'EXECUTIVE', 'PURCHASE'],
+                subMenu: [],
+            },
+            {
+                key: 'deptPlanning',
+                path: '/dashboard/departments/planning',
+                title: 'Planning',
+                translateKey: 'nav.deptPlanning',
+                icon: 'productionPlan',
+                type: NAV_ITEM_TYPE_ITEM,
+                authority: ['SUPER_ADMIN', 'EXECUTIVE', 'PLANNER'],
+                subMenu: [],
+            },
+            {
+                key: 'deptStore',
+                path: '/dashboard/departments/store',
+                title: 'Store',
+                translateKey: 'nav.deptStore',
+                icon: 'store',
+                type: NAV_ITEM_TYPE_ITEM,
+                authority: ['SUPER_ADMIN', 'EXECUTIVE', 'STORE'],
+                subMenu: [],
+            },
+            {
+                key: 'deptProduction',
+                path: '/dashboard/departments/production',
+                title: 'Production',
+                translateKey: 'nav.deptProduction',
+                icon: 'production',
+                type: NAV_ITEM_TYPE_ITEM,
+                authority: ['SUPER_ADMIN', 'EXECUTIVE', 'PRODUCTION'],
+                subMenu: [],
+            },
+            {
+                key: 'deptQa',
+                path: '/dashboard/departments/qa',
+                title: 'QA',
+                translateKey: 'nav.deptQa',
+                icon: 'qa',
+                type: NAV_ITEM_TYPE_ITEM,
+                authority: ['SUPER_ADMIN', 'EXECUTIVE', 'QA'],
+                subMenu: [],
+            },
+        ],
     },
     {
         key: 'productionPlan',

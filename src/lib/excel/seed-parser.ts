@@ -486,7 +486,7 @@ function evaluateQaResult(
     if (ffaPct === null || mcPct === null) {
       throw new Error(`${context}: FG-OIL inspection requires ffaPct and mcPct`)
     }
-    return ffaPct <= 0.5 && mcPct <= 0.2 ? QaResult.PASS : QaResult.FAIL
+    return ffaPct <= 5.0 && mcPct <= 2.0 ? QaResult.PASS : QaResult.FAIL
   }
   if (specCode === 'CK-MOIST') {
     if (moisturePct === null) {

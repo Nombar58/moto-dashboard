@@ -341,13 +341,14 @@ describe('ExecutiveDashboardPage UI', () => {
         expect(fullText).not.toContain('NaN')
         expect(fullText).not.toMatch(EMOJI_REGEX)
 
-        // TANK-01..04 gauges and critical/warning threshold badges (>=95% and >=80%)
+        // TANK-01..04 gauges and critical/warning threshold badges (>=95% and >=80%) without overlapping labels
         expect(screen.getByText('TANK-01')).toBeInTheDocument()
         expect(screen.getByText('TANK-02')).toBeInTheDocument()
         expect(screen.getByText('TANK-03')).toBeInTheDocument()
         expect(screen.getByText('TANK-04')).toBeInTheDocument()
-        expect(screen.getByText('96.0%')).toBeInTheDocument()
-        expect(screen.getByText('84.0%')).toBeInTheDocument()
+        expect(screen.getByText('CRITICAL')).toBeInTheDocument()
+        expect(screen.getByText('HIGH')).toBeInTheDocument()
+        expect(screen.getAllByText('OK').length).toBe(2)
         expect(screen.getByTestId('tank-status-TANK-01')).toHaveAttribute(
             'data-level',
             'critical',
@@ -360,6 +361,18 @@ describe('ExecutiveDashboardPage UI', () => {
             'data-level',
             'normal',
         )
+        const radialCharts = await screen.findAllByTestId(
+            'mock-apex-chart-radialBar',
+        )
+        expect(radialCharts.length).toBe(4)
+        const firstRadialOptions = JSON.parse(
+            radialCharts[0].getAttribute('data-options') ?? '{}',
+        )
+        expect(
+            firstRadialOptions.plotOptions?.radialBar?.dataLabels?.name?.show,
+        ).toBe(false)
+        expect(radialCharts[0].getAttribute('data-series')).toBe('[96]')
+        expect(radialCharts[1].getAttribute('data-series')).toBe('[84]')
 
         // CS-001..003 cold cabinets & lot counts
         expect(screen.getByText('CS-001')).toBeInTheDocument()

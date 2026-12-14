@@ -6,6 +6,7 @@ import {
     fireEvent,
     waitFor,
     cleanup,
+    within,
 } from '@testing-library/react'
 import React from 'react'
 import AuthProvider, {
@@ -217,6 +218,78 @@ describe('Production Plan Icon-First UI', () => {
         expect(screen.getByText('Batches Needed')).toBeInTheDocument()
         expect(screen.getByText(/Ready Oil:/)).toBeInTheDocument()
         expect(screen.getByText('2')).toBeInTheDocument()
+    })
+
+    it('renders Stitch-style Daily Planning Calendar with Yield presets, Week/Month filter, live RM recalculation, and Save CTA', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] })
+        vi.setSystemTime(new Date('2026-12-14T09:00:00+07:00'))
+        global.fetch = makeInitialFetchMock() as unknown as typeof fetch
+
+        try {
+            render(
+                <AuthProvider session={PLANNER_SESSION}>
+                    <ProductionPlanPage />
+                </AuthProvider>,
+            )
+
+            // Toolbar: Yield presets & Week/Month toggle filter
+            expect(
+                await screen.findByRole('button', { name: 'สัปดาห์นี้' }),
+            ).toHaveAttribute('aria-pressed', 'true')
+            const monthBtn = screen.getByRole('button', { name: 'เดือนนี้' })
+            expect(monthBtn).toHaveAttribute('aria-pressed', 'false')
+
+            // Initial week (14 - 20 Dec 2026) has 7 day cards + 2026-12-19 saved item (3000 kg)
+            expect(screen.getByTestId('calendar-summary-fg')).toHaveTextContent(
+                '3,000 kg',
+            )
+            expect(
+                screen.getByTestId('calendar-summary-incoming'),
+            ).toHaveTextContent('2,798 kg')
+            // Unconfirmed PLANNED procurement badge on 2026-12-17
+            expect(screen.getByText(/รอยืนยันรับ 2,798 kg/)).toBeInTheDocument()
+
+            // Click 75% yield preset and edit day 2026-12-14 FG target
+            fireEvent.click(screen.getByRole('button', { name: '75%' }))
+            const day14Input = screen.getByLabelText(
+                'Beef Tallow FG 2026-12-14',
+            ) as HTMLInputElement
+            fireEvent.change(day14Input, { target: { value: '3000' } })
+
+            // 3,000 + 3,000 = 6,000 kg FG; at 75% yield -> 8,000 kg RM
+            expect(screen.getByTestId('calendar-summary-fg')).toHaveTextContent(
+                '6,000 kg',
+            )
+            expect(screen.getByTestId('calendar-summary-rm')).toHaveTextContent(
+                '8,000 kg',
+            )
+            // Start RM 1,500 - day14 4,000 = -2,500 -> shortage 2,500 on day 14
+            expect(
+                within(
+                    screen.getByTestId('calendar-day-2026-12-14'),
+                ).getByText(/ขาดสะสม 2,500 kg/),
+            ).toBeInTheDocument()
+
+            // Switch to เดือนนี้ filter -> expands grid to all days of December 2026 (including Dec 28 customer badge)
+            fireEvent.click(monthBtn)
+            expect(monthBtn).toHaveAttribute('aria-pressed', 'true')
+            expect(
+                screen.getByTestId('calendar-day-2026-12-28'),
+            ).toBeInTheDocument()
+            expect(screen.getAllByText('ลูกค้า (1)').length).toBeGreaterThanOrEqual(
+                2,
+            )
+
+            // Click บันทึกแผนผลิต -> opens New Production Plan drawer prefilled with daily items
+            fireEvent.click(
+                screen.getByRole('button', { name: /บันทึกแผนผลิต/ }),
+            )
+            expect(
+                await screen.findByText('New Production Plan'),
+            ).toBeInTheDocument()
+        } finally {
+            vi.useRealTimers()
+        }
     })
 
     it('closes AuditReasonDialog and surfaces PATCH error inside the open Plan Edit Drawer, and updates Deliv. Date on SO change', async () => {

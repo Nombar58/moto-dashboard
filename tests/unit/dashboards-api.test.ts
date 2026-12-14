@@ -697,8 +697,8 @@ function loadWorkbookIntoDb(data: ParsedAuditWorkbook) {
             specCode: 'FG-OIL',
             specVersion: 1,
             stage: QaStage.POST_PRODUCTION,
-            maxFfaPct: new Prisma.Decimal(0.5),
-            maxMcPct: new Prisma.Decimal(0.2),
+            maxFfaPct: new Prisma.Decimal(5.0),
+            maxMcPct: new Prisma.Decimal(2.0),
             maxMoisturePct: null,
             active: true,
         },
@@ -893,7 +893,7 @@ describe('Executive & Department Dashboards Service and APIs', () => {
             expect(dto.kpis.cracklingStockKg).toBeCloseTo(28369.965, 3)
 
             // QA & COA
-            expect(dto.kpis.qaPassRatePct).toBeCloseTo(31.86, 2)
+            expect(dto.kpis.qaPassRatePct).toBeCloseTo(94.69, 2)
             expect(dto.kpis.pendingCoaCount).toBe(20)
 
             // TANK-01..04 capacities (6000, 6000, 10000, 10000)

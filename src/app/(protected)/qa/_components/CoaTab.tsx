@@ -502,7 +502,7 @@ export function CoaTab({
             },
             {
                 id: 'mcPct',
-                header: '%M&I',
+                header: '%MC',
                 accessorFn: (r) => (r.mcPct != null ? Number(r.mcPct) : -1),
                 cell: ({ row }) => (
                     <span className="font-mono text-xs tabular-nums">
@@ -884,7 +884,7 @@ export function CoaTab({
                                     }
                                 />
                             </FormItem>
-                            <FormItem label="%M&I (Optional Override)">
+                            <FormItem label="%MC (Optional Override)">
                                 <Input
                                     type="number"
                                     step="0.01"

@@ -495,7 +495,7 @@ export function buildCoaPrintPayload(
                 status: ffaPass ? 'PASS' : 'FAIL',
             },
             {
-                parameter: 'Moisture & Impurities (%M&I)',
+                parameter: 'Moisture Content (%MC)',
                 method: 'AOCS Ca 2c-25 (Gravimetric)',
                 specLimit:
                     maxMcPct !== null ? `<= ${maxMcPct.toFixed(2)}%` : 'N/A',

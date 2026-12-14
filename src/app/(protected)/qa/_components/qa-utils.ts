@@ -64,6 +64,20 @@ export interface PendingConsolidationItem {
     remainingKg: number
 }
 
+export interface ConsolidationAverageItem {
+    clLotNo: string
+    consolidatedAt: string
+    destTankCode: string
+    outputKg: number
+    remainingKg: number
+    ffaPct: number | null
+    mcPct: number | null
+    specCode: string
+    specVersion: number
+    result: QaResultValue
+    sourceCount: number
+}
+
 export interface PendingCracklingItem {
     ckLotNo: string
     collectedAt: string
@@ -134,6 +148,7 @@ export interface QaSummaryData {
         consolidations: PendingConsolidationItem[]
         cracklingLots: PendingCracklingItem[]
     }
+    consolidationAverages?: ConsolidationAverageItem[]
     pendingCoaDeliveries: PendingCoaDeliveryItem[]
     activeSpecs: QaSpecRow[]
     weeklyTrends: WeeklyTrendPoint[]

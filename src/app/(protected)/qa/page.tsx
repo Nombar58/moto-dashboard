@@ -302,6 +302,9 @@ export default function QaPage() {
                                 pendingConsolidations={
                                     summary?.pendingQueue.consolidations ?? []
                                 }
+                                consolidationAverages={
+                                    summary?.consolidationAverages ?? []
+                                }
                                 pendingCracklingLots={
                                     summary?.pendingQueue.cracklingLots ?? []
                                 }

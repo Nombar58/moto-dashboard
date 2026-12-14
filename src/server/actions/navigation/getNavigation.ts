@@ -1,41 +1,47 @@
 import type { Role } from '@prisma/client'
 import navigationConfig from '@/configs/navigation.config'
+import { NAV_ITEM_TYPE_COLLAPSE } from '@/constants/navigation.constant'
 import { canAccessPath } from '@/lib/auth/rbac'
 import type { NavigationTree } from '@/@types/navigation'
 
-const DEPT_SLUG_MAP: Record<string, string> = {
-    planning: 'planning',
-    planner: 'planning',
-    purchase: 'purchase',
-    store: 'store',
-    production: 'production',
-    qa: 'qa',
-}
-
-const DEFAULT_DEPT_SLUG_BY_ROLE: Record<Role, string> = {
-    SUPER_ADMIN: 'production',
-    EXECUTIVE: 'production',
-    PLANNER: 'planning',
-    PURCHASE: 'purchase',
-    STORE: 'store',
-    PRODUCTION: 'production',
-    QA: 'qa',
-}
-
-function resolveDeptDashboardSlug(
+function filterNavigationItems(
+    items: NavigationTree[],
     role: Role,
-    department?: string | null,
-): string {
-    const normalized = department?.trim().toLowerCase()
-    if (normalized && DEPT_SLUG_MAP[normalized]) {
-        return DEPT_SLUG_MAP[normalized]
+    department?: string,
+): NavigationTree[] {
+    const filtered: NavigationTree[] = []
+
+    for (const item of items) {
+        if (item.authority.length > 0 && !item.authority.includes(role)) {
+            continue
+        }
+
+        if (item.type === NAV_ITEM_TYPE_COLLAPSE || item.subMenu.length > 0) {
+            const visibleSubMenu = filterNavigationItems(
+                item.subMenu,
+                role,
+                department,
+            )
+            if (visibleSubMenu.length === 0) {
+                continue
+            }
+            filtered.push({
+                ...item,
+                subMenu: visibleSubMenu,
+            })
+            continue
+        }
+
+        if (canAccessPath(role, item.path, department)) {
+            filtered.push(item)
+        }
     }
-    return DEFAULT_DEPT_SLUG_BY_ROLE[role]
+
+    return filtered
 }
 
 /**
- * Filters navigationConfig items by RBAC permissions and maps the department
- * dashboard link to `/dashboard/departments/${dept}`.
+ * Filters navigationConfig items and collapsible sub-menus by RBAC permissions.
  */
 export function getNavigationForRole(
     role?: Role | null,
@@ -45,15 +51,11 @@ export function getNavigationForRole(
         return []
     }
 
-    const deptSlug = resolveDeptDashboardSlug(role, department)
-
-    return navigationConfig
-        .map((item) =>
-            item.key === 'deptDashboard'
-                ? { ...item, path: `/dashboard/departments/${deptSlug}` }
-                : item,
-        )
-        .filter((item) => canAccessPath(role, item.path, department ?? undefined))
+    return filterNavigationItems(
+        navigationConfig,
+        role,
+        department ?? undefined,
+    )
 }
 
 export async function getNavigation(

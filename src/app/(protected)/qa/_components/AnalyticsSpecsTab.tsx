@@ -48,7 +48,7 @@ export interface AnalyticsSpecsTabProps {
 }
 
 const SPEC_CODE_OPTIONS: SelectOption[] = [
-    { value: 'FG-OIL', label: 'FG-OIL (Tallow Oil %FFA / %M&I)' },
+    { value: 'FG-OIL', label: 'FG-OIL (Tallow Oil %FFA / %MC)' },
     { value: 'CK-MOIST', label: 'CK-MOIST (Crackling %Moisture)' },
 ]
 
@@ -67,8 +67,8 @@ export function AnalyticsSpecsTab({
     const [specCodeInput, setSpecCodeInput] = useState<'FG-OIL' | 'CK-MOIST'>(
         'FG-OIL',
     )
-    const [maxFfaInput, setMaxFfaInput] = useState('0.50')
-    const [maxMcInput, setMaxMcInput] = useState('0.20')
+    const [maxFfaInput, setMaxFfaInput] = useState('5.00')
+    const [maxMcInput, setMaxMcInput] = useState('2.00')
     const [maxMoistureInput, setMaxMoistureInput] = useState('10.00')
     const [activeInput, setActiveInput] = useState(true)
     const [formError, setFormError] = useState<string | null>(null)
@@ -86,7 +86,7 @@ export function AnalyticsSpecsTab({
                 data: weeklyTrends.map((w) => w.avgFfaPct),
             },
             {
-                name: 'Avg %M&I',
+                name: 'Avg %MC',
                 data: weeklyTrends.map((w) => w.avgMcPct),
             },
         ],
@@ -205,7 +205,7 @@ export function AnalyticsSpecsTab({
                 maxMcInput.trim() === '' ||
                 !Number.isFinite(Number(maxMcInput))
             ) {
-                setFormError('Max %FFA and Max %M&I are required')
+                setFormError('Max %FFA and Max %MC are required')
                 return
             }
         }
@@ -354,7 +354,7 @@ export function AnalyticsSpecsTab({
             },
             {
                 id: 'maxMcPct',
-                header: 'Max %M&I',
+                header: 'Max %MC',
                 accessorFn: (r) =>
                     r.maxMcPct != null ? Number(r.maxMcPct) : -1,
                 cell: ({ row }) => (
@@ -566,7 +566,7 @@ export function AnalyticsSpecsTab({
                                     }
                                 />
                             </FormItem>
-                            <FormItem label="Max %M&I" asterisk>
+                            <FormItem label="Max %MC" asterisk>
                                 <Input
                                     type="number"
                                     step="0.01"

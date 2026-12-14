@@ -11,6 +11,7 @@ import { getClientIp, parseJsonBody } from '@/lib/auth/route-helpers'
 import { requireActiveSession } from '@/lib/auth/session'
 import { writeAuditLog } from '@/lib/domain/audit'
 import { round2 } from '@/lib/domain/coa'
+import { evaluateQaInspectionResult } from '@/lib/domain/qa'
 import { CreateQaSpecSchema, UpdateQaSpecSchema } from '@/lib/validators/qa'
 
 export async function GET(req: Request) {
@@ -168,6 +169,37 @@ export async function PATCH(req: Request) {
                         : {}),
                 },
             })
+
+            if (
+                parsed.maxFfaPct !== undefined ||
+                parsed.maxMcPct !== undefined ||
+                parsed.maxMoisturePct !== undefined
+            ) {
+                const matchingInspections = await tx.qaInspection.findMany({
+                    where: {
+                        specCode: saved.specCode,
+                        specVersion: saved.specVersion,
+                    },
+                })
+                for (const row of matchingInspections) {
+                    const nextResult = evaluateQaInspectionResult(saved, {
+                        stage: row.stage,
+                        ffaPct:
+                            row.ffaPct != null ? Number(row.ffaPct) : null,
+                        mcPct: row.mcPct != null ? Number(row.mcPct) : null,
+                        moisturePct:
+                            row.moisturePct != null
+                                ? Number(row.moisturePct)
+                                : null,
+                    })
+                    if (row.result !== nextResult) {
+                        await tx.qaInspection.update({
+                            where: { id: row.id },
+                            data: { result: nextResult },
+                        })
+                    }
+                }
+            }
 
             await writeAuditLog(tx, {
                 userId: session.userId,

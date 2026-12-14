@@ -38,6 +38,10 @@ import {
     type StatusPillType,
 } from '@/components/erp'
 import SessionContext from '@/components/auth/AuthProvider/SessionContext'
+import {
+    DailyPlanningCalendar,
+    type CalendarDailyTarget,
+} from './_components/DailyPlanningCalendar'
 
 type PlanStatus = 'DRAFT' | 'CONFIRMED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
 type PlanItemStatus = 'PLANNED' | 'SHORTAGE' | 'CONVERTED' | 'CANCELLED'
@@ -143,6 +147,7 @@ interface LookupOptions {
     salesOrders: Array<{
         soNumber: string
         customerCode: string
+        customerName?: string
         targetDeliveryDate: string
         openOilKg: number
     }>
@@ -538,6 +543,48 @@ export default function ProductionPlanPage() {
 
         setPlanDrawerOpen(true)
     }
+
+    const handleSaveCalendarPlan = useCallback(
+        (
+            targets: CalendarDailyTarget[],
+            yieldPctValue: number,
+            periodLabel: string,
+        ) => {
+            if (targets.length === 0) return
+            setEditingPlan(null)
+            setPlanDate(targets[0].dateIso)
+            setPlanYieldPct(String(yieldPctValue))
+            setPlanStatus('DRAFT')
+            setPlanNote(`Daily Planning (${periodLabel})`)
+            setPlanFormError(null)
+
+            const fallbackSo = options.salesOrders[0]
+            setPlanItemsDraft(
+                targets.map((t) => {
+                    const matchedSo =
+                        options.salesOrders.find(
+                            (so) =>
+                                so.openOilKg > 0 &&
+                                toDateInputValue(so.targetDeliveryDate) >=
+                                    t.dateIso,
+                        ) ?? fallbackSo
+                    return {
+                        soNumber: matchedSo?.soNumber ?? '',
+                        targetDeliveryDate: matchedSo
+                            ? toDateInputValue(matchedSo.targetDeliveryDate)
+                            : t.dateIso,
+                        plannedBatchDate: t.dateIso,
+                        neededOilKg: String(t.fgKg),
+                        plannedRmKg: String(t.rmKg),
+                        status: 'PLANNED',
+                    }
+                }),
+            )
+            setPlanProcsDraft([])
+            setPlanDrawerOpen(true)
+        },
+        [options.salesOrders],
+    )
 
     const openEditPlanDrawer = (plan: ProductionPlanRow) => {
         setEditingPlan(plan)
@@ -1402,6 +1449,21 @@ export default function ProductionPlanPage() {
                     {actionMessage}
                 </Alert>
             )}
+
+            {/* Daily Planning Calendar Grid (Stitch Layout + Week/Month Filter) */}
+            <DailyPlanningCalendar
+                canWrite={canWrite}
+                yieldPct={Number(simYieldPct) || summary?.targetYieldPct || 73}
+                onYieldPctChange={(nextYield) =>
+                    setSimYieldPct(String(nextYield))
+                }
+                initialRmStockKg={summary?.currentRmStockKg ?? 0}
+                initialReadyOilKg={summary?.readyOilKg ?? 0}
+                planItems={allPlanItems}
+                procurements={procurements}
+                salesOrders={options.salesOrders}
+                onSaveCalendarPlan={handleSaveCalendarPlan}
+            />
 
             {/* 4-Card KPI Strip */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
