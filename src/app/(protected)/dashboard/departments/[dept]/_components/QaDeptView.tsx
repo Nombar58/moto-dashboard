@@ -56,7 +56,7 @@ export function QaDeptView({ data }: QaDeptViewProps) {
     const pendingTotal = kpis.pendingFgCount + kpis.pendingCkCount
 
     return (
-        <div className="space-y-4">
+        <div className="w-full min-w-0 space-y-4">
             {/* KPI Row */}
             <section
                 aria-label="QA KPIs"
@@ -128,7 +128,7 @@ export function QaDeptView({ data }: QaDeptViewProps) {
             </section>
 
             {/* Pending FG-BT-* & CK-* Queue */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
                 <section
                     aria-label="Pending Finish Goods QA Queue"
                     className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"

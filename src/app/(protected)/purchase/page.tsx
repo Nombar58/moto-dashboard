@@ -1420,8 +1420,8 @@ export default function PurchasePage() {
             <div
                 className={
                     printingSo
-                        ? 'no-print mx-auto max-w-[1440px] space-y-5 p-4 md:p-6'
-                        : 'mx-auto max-w-[1440px] space-y-5 p-4 md:p-6'
+                        ? 'no-print mx-auto w-full min-w-0 max-w-[1440px] space-y-5'
+                        : 'mx-auto w-full min-w-0 max-w-[1440px] space-y-5'
                 }
             >
                 {/* Compact Icon-First Header */}

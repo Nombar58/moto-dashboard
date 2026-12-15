@@ -254,7 +254,7 @@ export default function ExecutiveDashboardPage() {
             : '—'
 
     return (
-        <div className="print-a4-frame mx-auto max-w-[1440px] space-y-4 p-4 sm:p-6">
+        <div className="print-a4-frame mx-auto w-full min-w-0 max-w-[1440px] space-y-4">
             {/* Header & Quick Actions */}
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -562,19 +562,19 @@ export default function ExecutiveDashboardPage() {
             </section>
 
             {/* Charts Row 1: Monthly Flow + Weekly Yield & %FFA */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
                 <MonthlyFlowChart data={data?.monthlyFlow ?? []} />
                 <YieldFfaTrendChart data={data?.weeklyYieldAndFfa ?? []} />
             </div>
 
             {/* Charts Row 2: Live Tank Capacity + Cold Cabinet Occupancy */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
                 <TankCapacityGauge tanks={data?.tankCapacities ?? []} />
                 <ColdCabinetBars cabinets={data?.coldCabinets ?? []} />
             </div>
 
             {/* Top 5 Customers & Top 5 Suppliers */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
                 <section
                     aria-label="Top 5 Customers"
                     className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"

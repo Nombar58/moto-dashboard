@@ -96,7 +96,7 @@ export function ErpDataTable<T>({
     return (
         <div
             className={classNames(
-                'rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800',
+                'w-full min-w-0 overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800',
                 className,
             )}
         >

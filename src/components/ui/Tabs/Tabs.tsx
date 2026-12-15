@@ -30,7 +30,7 @@ const Tabs = (props: TabsProps) => {
         defaultProp: defaultValue,
     })
 
-    const tabsClass = classNames('tabs', className)
+    const tabsClass = classNames('tabs w-full min-w-0', className)
 
     return (
         <TabsContextProvider

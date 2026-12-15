@@ -33,6 +33,7 @@ const Table = (props: TableProps) => {
     return (
         <div
             className={classNames(
+                'w-full min-w-0',
                 overflow &&
                     'overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]',
             )}

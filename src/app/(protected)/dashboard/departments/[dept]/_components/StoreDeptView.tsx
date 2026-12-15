@@ -32,7 +32,7 @@ export function StoreDeptView({ data }: StoreDeptViewProps) {
     } = data
 
     return (
-        <div className="space-y-4">
+        <div className="w-full min-w-0 space-y-4">
             {/* KPI Row */}
             <section
                 aria-label="Store KPIs"
@@ -91,7 +91,7 @@ export function StoreDeptView({ data }: StoreDeptViewProps) {
             </section>
 
             {/* Cold Cabinets Bars + Tank Gauges */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
                 <ColdCabinetBars cabinets={coldCabinets} />
                 <TankCapacityGauge tanks={tanks} />
             </div>
@@ -191,7 +191,7 @@ export function StoreDeptView({ data }: StoreDeptViewProps) {
             </section>
 
             {/* Pending RQ + Head-of-FIFO Queue */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
                 <section
                     aria-label="Pending Production Requisitions"
                     className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"

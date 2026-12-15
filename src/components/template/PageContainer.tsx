@@ -125,9 +125,10 @@ const PageContainer = (props: PageContainerProps) => {
 
     const { pageContainerReassemble } = useLayout()
 
-    const defaultClass = 'h-full flex flex-auto flex-col justify-between'
+    const defaultClass =
+        'h-full w-full min-w-0 flex flex-auto flex-col justify-between'
     const pageContainerDefaultClass =
-        'page-container relative h-full flex flex-auto flex-col'
+        'page-container relative h-full w-full min-w-0 flex flex-auto flex-col'
     const pageContainerGutterClass = `${PAGE_CONTAINER_GUTTER_X} ${PAGE_CONTAINER_GUTTER_Y}`
 
     return (
@@ -154,7 +155,7 @@ const PageContainer = (props: PageContainerProps) => {
                             'bg-white dark:bg-gray-900',
                     )}
                 >
-                    <main className="h-full">
+                    <main className="h-full w-full min-w-0">
                         <div
                             className={classNames(
                                 pageContainerDefaultClass,

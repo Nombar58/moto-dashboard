@@ -1516,8 +1516,8 @@ export default function StorePage() {
             <div
                 className={
                     printingDn || printingRcvState.open
-                        ? 'no-print mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6'
-                        : 'mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6'
+                        ? 'no-print mx-auto w-full min-w-0 max-w-[1440px] space-y-5'
+                        : 'mx-auto w-full min-w-0 max-w-[1440px] space-y-5'
                 }
             >
                 {/* Header */}

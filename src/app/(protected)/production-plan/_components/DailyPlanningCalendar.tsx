@@ -406,7 +406,10 @@ export function DailyPlanningCalendar({
     }
 
     return (
-        <div className="space-y-4" data-testid="daily-planning-calendar">
+        <div
+            className="w-full min-w-0 space-y-4"
+            data-testid="daily-planning-calendar"
+        >
             {/* Yield Configuration & Period Filter Toolbar */}
             <Card className="border border-gray-200 dark:border-gray-700">
                 <div className="flex flex-wrap items-center justify-between gap-4">
@@ -442,7 +445,7 @@ export function DailyPlanningCalendar({
                         </label>
 
                         <div
-                            className="flex items-center gap-1"
+                            className="flex flex-wrap items-center gap-1.5"
                             role="group"
                             aria-label="Quick Yield Presets"
                         >
@@ -455,7 +458,7 @@ export function DailyPlanningCalendar({
                                         type="button"
                                         onClick={() => onYieldPctChange(preset)}
                                         className={classNames(
-                                            'rounded border px-2.5 py-1 font-mono text-xs font-semibold transition-colors',
+                                            'min-h-9 cursor-pointer touch-manipulation rounded border px-2.5 py-1 font-mono text-xs font-semibold transition-colors',
                                             active
                                                 ? 'border-primary bg-primary-subtle text-primary'
                                                 : 'border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300',
@@ -484,7 +487,7 @@ export function DailyPlanningCalendar({
                                 aria-pressed={periodMode === 'week'}
                                 onClick={() => setPeriodMode('week')}
                                 className={classNames(
-                                    'rounded-md px-3 py-1 text-xs font-semibold transition-colors',
+                                    'min-h-9 cursor-pointer touch-manipulation rounded-md px-3 py-1 text-xs font-semibold transition-colors',
                                     periodMode === 'week'
                                         ? 'bg-primary text-white shadow-xs'
                                         : 'text-gray-600 hover:text-gray-900 dark:text-gray-300',
@@ -497,7 +500,7 @@ export function DailyPlanningCalendar({
                                 aria-pressed={periodMode === 'month'}
                                 onClick={() => setPeriodMode('month')}
                                 className={classNames(
-                                    'rounded-md px-3 py-1 text-xs font-semibold transition-colors',
+                                    'min-h-9 cursor-pointer touch-manipulation rounded-md px-3 py-1 text-xs font-semibold transition-colors',
                                     periodMode === 'month'
                                         ? 'bg-primary text-white shadow-xs'
                                         : 'text-gray-600 hover:text-gray-900 dark:text-gray-300',
@@ -508,27 +511,27 @@ export function DailyPlanningCalendar({
                         </div>
 
                         {/* Date Stepper */}
-                        <div className="inline-flex items-center rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
+                        <div className="inline-flex max-w-full items-center rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
                             <button
                                 type="button"
                                 aria-label="ช่วงก่อนหน้า"
                                 onClick={() => stepPeriod(-1)}
-                                className="border-r border-gray-200 px-2.5 py-1.5 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
+                                className="inline-flex min-h-9 min-w-9 cursor-pointer touch-manipulation items-center justify-center border-r border-gray-200 px-2.5 py-1.5 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
                             >
                                 <PiCaretLeftDuotone aria-hidden="true" />
                             </button>
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 font-mono text-xs font-semibold tabular-nums text-gray-800 dark:text-gray-100">
+                            <span className="inline-flex max-w-[170px] items-center gap-1.5 truncate px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-gray-800 dark:text-gray-100 sm:max-w-none sm:px-3">
                                 <PiCalendarBlankDuotone
                                     aria-hidden="true"
-                                    className="text-primary"
+                                    className="shrink-0 text-primary"
                                 />
-                                {periodLabel}
+                                <span className="truncate">{periodLabel}</span>
                             </span>
                             <button
                                 type="button"
                                 aria-label="ช่วงถัดไป"
                                 onClick={() => stepPeriod(1)}
-                                className="border-l border-gray-200 px-2.5 py-1.5 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
+                                className="inline-flex min-h-9 min-w-9 cursor-pointer touch-manipulation items-center justify-center border-l border-gray-200 px-2.5 py-1.5 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
                             >
                                 <PiCaretRightDuotone aria-hidden="true" />
                             </button>

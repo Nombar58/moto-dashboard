@@ -55,6 +55,8 @@ import Logo from '@/components/template/Logo'
 import Header from '@/components/template/Header'
 import MobileBottomNav from '@/components/template/MobileBottomNav'
 import { PrintA4Frame } from '@/components/erp/PrintA4Frame'
+import PageContainer from '@/components/template/PageContainer'
+import { LayoutContext } from '@/utils/hooks/useLayout'
 import { ErpDataTable, IconActionButton, StatusPill } from '@/components/erp'
 import { RmReceivingTab } from '@/app/(protected)/store/_components/RmReceivingTab'
 import type { ReceivingRow } from '@/app/(protected)/store/_components/store-utils'
@@ -338,5 +340,27 @@ describe('MOTO Factory Management Branding, Left-Aligned Search & Mobile UX', ()
         )
         const children = screen.getByTestId('rcv-children-RCV-261215-001')
         expect(within(children).getByText('RM-261215-01')).toBeInTheDocument()
+    })
+
+    it('enforces w-full and min-w-0 width bounds on PageContainer wrapper, main, and .page-container', () => {
+        const { container } = render(
+            <LayoutContext.Provider value={{ type: 'collapsibleSide' }}>
+                <PageContainer footer={false}>
+                    <div>Page body</div>
+                </PageContainer>
+            </LayoutContext.Provider>,
+        )
+
+        const mainEl = container.querySelector('main')
+        const pageContainerEl = container.querySelector('.page-container')
+        const outerWrapper = mainEl?.parentElement
+
+        expect(outerWrapper).not.toBeNull()
+        expect(outerWrapper?.className).toContain('w-full')
+        expect(outerWrapper?.className).toContain('min-w-0')
+        expect(mainEl?.className).toContain('w-full')
+        expect(mainEl?.className).toContain('min-w-0')
+        expect(pageContainerEl?.className).toContain('w-full')
+        expect(pageContainerEl?.className).toContain('min-w-0')
     })
 })

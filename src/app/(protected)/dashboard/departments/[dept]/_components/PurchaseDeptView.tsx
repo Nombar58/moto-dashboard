@@ -81,7 +81,7 @@ export function PurchaseDeptView({ data }: PurchaseDeptViewProps) {
         kpis.avgRmUnitPriceThb !== null ? formatThb(kpis.avgRmUnitPriceThb) : '—'
 
     return (
-        <div className="space-y-4">
+        <div className="w-full min-w-0 space-y-4">
             {/* KPI Row */}
             <section
                 aria-label="Purchase KPIs"
@@ -147,7 +147,7 @@ export function PurchaseDeptView({ data }: PurchaseDeptViewProps) {
             </section>
 
             {/* SO Alerts + Avg RM Price Chart */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
                 <section
                     aria-label="SO Delivery Alerts"
                     className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
@@ -376,7 +376,7 @@ export function PurchaseDeptView({ data }: PurchaseDeptViewProps) {
             </section>
 
             {/* Avg RM Price by Supplier & Province Tables */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
                 <section
                     aria-label="RM Price by Supplier"
                     className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"

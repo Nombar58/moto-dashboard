@@ -142,7 +142,7 @@ export default function DepartmentDashboardPage() {
         )
         const fallbackMeta = DEPARTMENT_META_BY_SLUG[fallbackSlug]
         return (
-            <div className="mx-auto max-w-[1440px] space-y-4 p-4 sm:p-6">
+            <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-4">
                 <Alert showIcon type="danger">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <span>
@@ -165,7 +165,7 @@ export default function DepartmentDashboardPage() {
         const ownSlug = resolveOwnDeptSlug(session.role, session.department)
         const ownMeta = DEPARTMENT_META_BY_SLUG[ownSlug]
         return (
-            <div className="mx-auto max-w-[1440px] space-y-4 p-4 sm:p-6">
+            <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-4">
                 <header className="flex items-center gap-3">
                     <span
                         aria-hidden="true"
@@ -207,7 +207,7 @@ export default function DepartmentDashboardPage() {
         data && validDept && data.department === validDept ? data : null
 
     return (
-        <div className="mx-auto max-w-[1440px] space-y-4 p-4 sm:p-6">
+        <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-4">
             {/* Header */}
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">

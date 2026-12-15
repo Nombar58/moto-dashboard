@@ -99,7 +99,7 @@ export function PlanningDeptView({ data }: PlanningDeptViewProps) {
             : '—'
 
     return (
-        <div className="space-y-4">
+        <div className="w-full min-w-0 space-y-4">
             {/* KPI Row */}
             <section
                 aria-label="Planning KPIs"
@@ -238,7 +238,7 @@ export function PlanningDeptView({ data }: PlanningDeptViewProps) {
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3 [&>*]:min-w-0">
                     {shortageHorizons.map((h) => {
                         const hasShortage = h.rmNetShortageKg > 0
                         return (

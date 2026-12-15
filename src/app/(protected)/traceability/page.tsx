@@ -462,7 +462,7 @@ function TraceabilityExplorerInner() {
     }, [graph])
 
     return (
-        <div className="mx-auto max-w-[1440px] space-y-5">
+        <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                     <span
@@ -813,7 +813,7 @@ export default function TraceabilityPage() {
     return (
         <Suspense
             fallback={
-                <div className="mx-auto max-w-[1440px] p-6 text-sm text-gray-500">
+                <div className="mx-auto w-full min-w-0 max-w-[1440px] p-4 text-sm text-gray-500">
                     Loading Traceability Explorer...
                 </div>
             }

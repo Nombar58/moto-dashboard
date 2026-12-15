@@ -1373,7 +1373,7 @@ export default function ProductionPlanPage() {
     const shortageKg = simulation?.rmNetShortageKg ?? 0
 
     return (
-        <div className="mx-auto max-w-[1440px] space-y-5 p-4 md:p-6">
+        <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-5">
             {/* Compact Icon-First Header */}
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">

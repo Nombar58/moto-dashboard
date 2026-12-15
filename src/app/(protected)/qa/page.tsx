@@ -170,8 +170,8 @@ export default function QaPage() {
             <div
                 className={
                     printingCoa
-                        ? 'no-print mx-auto max-w-[1440px] space-y-4 p-4 sm:p-6'
-                        : 'mx-auto max-w-[1440px] space-y-4 p-4 sm:p-6'
+                        ? 'no-print mx-auto w-full min-w-0 max-w-[1440px] space-y-4'
+                        : 'mx-auto w-full min-w-0 max-w-[1440px] space-y-4'
                 }
             >
                 <div className="flex flex-wrap items-center justify-between gap-3">
