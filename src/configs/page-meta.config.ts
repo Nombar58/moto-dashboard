@@ -1,11 +1,12 @@
 import { Metadata } from 'next'
 
 const pageMeta: Metadata = {
-    title: 'Moto-Food ERP | TallowOps FIFO Traceability',
+    title: 'MOTO Factory Management',
     description:
-        'Moto-Food Factory ERP & Strict End-to-End FIFO Traceability System',
+        'MOTO Factory Management — Tallow & Crackling ERP & Strict End-to-End FIFO Traceability',
     icons: {
-        icon: '/favicon.ico',
+        icon: '/img/logo/moto-logo.png',
+        apple: '/img/logo/moto-logo.png',
     },
 }
 

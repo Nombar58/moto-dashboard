@@ -54,7 +54,9 @@ const Drawer = (props: DrawerProps) => {
         dimensionClass?: string
         contentStyle?: {
             width?: string | number
+            maxWidth?: string | number
             height?: string | number
+            maxHeight?: string | number
         }
         motionStyle: {
             [x: string]: string
@@ -63,7 +65,7 @@ const Drawer = (props: DrawerProps) => {
         if (placement === 'left' || placement === 'right') {
             return {
                 dimensionClass: 'vertical',
-                contentStyle: { width },
+                contentStyle: { width, maxWidth: '100vw' },
                 motionStyle: {
                     [placement]: `-${width}${
                         typeof width === 'number' && 'px'
@@ -75,7 +77,7 @@ const Drawer = (props: DrawerProps) => {
         if (placement === 'top' || placement === 'bottom') {
             return {
                 dimensionClass: 'horizontal',
-                contentStyle: { height },
+                contentStyle: { height, maxHeight: '92dvh' },
                 motionStyle: {
                     [placement]: `-${height}${
                         typeof height === 'number' && 'px'

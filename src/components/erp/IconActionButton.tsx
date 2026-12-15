@@ -36,9 +36,11 @@ const TONE_CLASSES: Record<IconActionTone, string> = {
         'border-warning/20 bg-warning-subtle text-warning hover:bg-warning hover:text-white',
 }
 
-const SIZE_CONFIG: Record<'default' | 'touch', { cls: string; px: number }> = {
-    default: { cls: 'h-9 w-9 p-0 text-lg', px: 36 },
-    touch: { cls: 'h-11 w-11 p-0 text-xl', px: 44 },
+const SIZE_CONFIG: Record<'default' | 'touch', { cls: string }> = {
+    default: {
+        cls: 'h-11 w-11 sm:h-9 sm:w-9 p-0 text-lg touch-manipulation',
+    },
+    touch: { cls: 'h-11 w-11 p-0 text-xl touch-manipulation' },
 }
 
 /**
@@ -54,7 +56,7 @@ export function IconActionButton({
     type = 'button',
     className,
 }: IconActionButtonProps) {
-    const { cls, px } = SIZE_CONFIG[size]
+    const { cls } = SIZE_CONFIG[size]
 
     return (
         <Tooltip title={label}>
@@ -66,7 +68,6 @@ export function IconActionButton({
                 aria-disabled={disabled || undefined}
                 aria-label={label}
                 onClick={onClick}
-                style={{ width: px, height: px, minWidth: px, minHeight: px }}
                 className={classNames(
                     'inline-flex items-center justify-center rounded-lg border transition-colors duration-100',
                     !disabled && 'cursor-pointer',

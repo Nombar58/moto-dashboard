@@ -3,7 +3,6 @@
 import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-    PiFactoryDuotone,
     PiEnvelopeDuotone,
     PiLockKeyDuotone,
     PiSignInDuotone,
@@ -16,6 +15,7 @@ import Dialog from '@/components/ui/Dialog'
 import Input from '@/components/ui/Input'
 import { Form, FormItem } from '@/components/ui/Form'
 import PasswordInput from '@/components/shared/PasswordInput'
+import Logo from '@/components/template/Logo'
 import SessionContext, {
     type ClientSession,
 } from '@/components/auth/AuthProvider/SessionContext'
@@ -169,21 +169,8 @@ export default function LoginPage() {
 
     return (
         <div className="w-full">
-            <div className="mb-8 flex items-center gap-3">
-                <span
-                    aria-hidden="true"
-                    className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-2xl text-white"
-                >
-                    <PiFactoryDuotone />
-                </span>
-                <div>
-                    <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                        Moto-Food ERP
-                    </h2>
-                    <p className="text-xs font-medium uppercase tracking-wider text-gray-500">
-                        TallowOps FIFO Traceability
-                    </p>
-                </div>
+            <div className="mb-8">
+                <Logo type="full" logoWidth={48} logoHeight={48} />
             </div>
 
             <div className="mb-6">

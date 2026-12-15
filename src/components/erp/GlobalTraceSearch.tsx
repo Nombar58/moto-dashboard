@@ -32,7 +32,11 @@ export function GlobalTraceSearch({
     }
 
     return (
-        <div className={className ?? 'w-64 sm:w-80'}>
+        <div
+            className={
+                className ?? 'w-full max-w-[230px] sm:max-w-xs md:w-80'
+            }
+        >
             <Input
                 type="search"
                 role="searchbox"

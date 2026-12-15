@@ -91,20 +91,22 @@ const Header = (props: HeaderProps) => {
                 )}
                 style={{ height: HEADER_HEIGHT }}
             >
-                <div className="header-action header-action-start">
+                <div className="header-action header-action-start flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
                     {headerStart}
-                </div>
-                <div className="header-action header-action-middle flex items-center gap-3">
-                    {headerMiddle}
                     {showTraceSearch && <GlobalTraceSearch />}
                 </div>
-                <div className="header-action header-action-end flex items-center gap-2">
+                {headerMiddle && (
+                    <div className="header-action header-action-middle flex items-center gap-3">
+                        {headerMiddle}
+                    </div>
+                )}
+                <div className="header-action header-action-end flex shrink-0 items-center gap-2">
                     {isSuperAdmin && (
                         <Tooltip title="Pending password resets">
                             <Link
                                 href="/admin/users"
                                 aria-label="Pending password reset requests"
-                                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-gray-200 bg-white text-lg text-gray-600 transition-colors hover:border-primary hover:bg-primary-subtle hover:text-primary dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                                className="inline-flex h-11 w-11 sm:h-9 sm:w-9 cursor-pointer touch-manipulation items-center justify-center rounded-lg border border-gray-200 bg-white text-lg text-gray-600 transition-colors hover:border-primary hover:bg-primary-subtle hover:text-primary dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
                             >
                                 {pendingResetCount > 0 ? (
                                     <Badge

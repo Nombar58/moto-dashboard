@@ -1,9 +1,9 @@
-import { useState, Suspense, lazy } from 'react'
+import { useState, useEffect, Suspense, lazy } from 'react'
 import classNames from 'classnames'
 import Drawer from '@/components/ui/Drawer'
+import Logo from '@/components/template/Logo'
 import NavToggle from '@/components/shared/NavToggle'
 import { DIR_RTL } from '@/constants/theme.constant'
-import withHeaderItem, { WithHeaderItemProps } from '@/utils/hoc/withHeaderItem'
 import useNavigation from '@/utils/hooks/useNavigation'
 import useTheme from '@/utils/hooks/useTheme'
 import useCurrentSession from '@/utils/hooks/useCurrentSession'
@@ -15,17 +15,9 @@ const VerticalMenuContent = lazy(
     () => import('@/components/template/VerticalMenuContent'),
 )
 
-type MobileNavToggleProps = {
-    toggled?: boolean
-}
-
 type MobileNavProps = {
     translationSetup?: boolean
 }
-
-const MobileNavToggle = withHeaderItem<
-    MobileNavToggleProps & WithHeaderItemProps
->(NavToggle)
 
 const MobileNav = ({
     translationSetup = appConfig.activeNavTranslation,
@@ -39,6 +31,14 @@ const MobileNav = ({
     const handleDrawerClose = () => {
         setIsOpen(false)
     }
+
+    useEffect(() => {
+        const onOpenMobileNav = () => setIsOpen(true)
+        window.addEventListener('mf:open-mobile-nav', onOpenMobileNav)
+        return () => {
+            window.removeEventListener('mf:open-mobile-nav', onOpenMobileNav)
+        }
+    }, [])
 
     const pathname = usePathname()
 
@@ -54,17 +54,20 @@ const MobileNav = ({
 
     return (
         <>
-            <div
-                className="text-2xl block lg:hidden"
+            <button
+                type="button"
+                aria-label="Open navigation menu"
+                aria-expanded={isOpen}
                 onClick={handleOpenDrawer}
+                className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-lg text-2xl text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700 lg:hidden"
             >
-                <MobileNavToggle toggled={isOpen} />
-            </div>
+                <NavToggle toggled={isOpen} />
+            </button>
             <Drawer
-                title="Navigation"
+                title={<Logo type="full" logoWidth={34} logoHeight={34} />}
                 isOpen={isOpen}
                 bodyClass={classNames('p-0')}
-                width={330}
+                width={320}
                 placement={direction === DIR_RTL ? 'right' : 'left'}
                 onClose={handleDrawerClose}
                 onRequestClose={handleDrawerClose}

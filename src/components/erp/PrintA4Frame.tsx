@@ -37,15 +37,23 @@ export function PrintA4Frame({
             )}
         >
             <div className="mb-5 flex items-start justify-between gap-4 border-b border-gray-200 pb-4">
-                <div>
-                    <h3 className="font-mono text-lg font-bold tracking-tight text-gray-900">
-                        {docTitle}
-                    </h3>
-                    {subtitle && (
-                        <div className="mt-0.5 text-xs font-medium text-gray-500">
-                            {subtitle}
-                        </div>
-                    )}
+                <div className="flex items-center gap-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                        src="/img/logo/moto-logo.png"
+                        alt="MOTO Factory Management"
+                        className="h-10 w-10 shrink-0 rounded bg-white object-contain"
+                    />
+                    <div>
+                        <h3 className="font-mono text-lg font-bold tracking-tight text-gray-900">
+                            {docTitle}
+                        </h3>
+                        {subtitle && (
+                            <div className="mt-0.5 text-xs font-medium text-gray-500">
+                                {subtitle}
+                            </div>
+                        )}
+                    </div>
                 </div>
                 <div className="no-print flex items-center gap-2">
                     {actions}

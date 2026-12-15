@@ -1,6 +1,6 @@
 @layer components {
   .tab-list {
-    @apply flex items-center overflow-x-auto overflow-y-hidden;
+    @apply flex items-center overflow-x-auto overflow-y-hidden [-webkit-overflow-scrolling:touch];
   }
   
   .tab-list-underline {
@@ -8,7 +8,7 @@
   }
   
   .tab-nav {
-    @apply font-bold flex items-center justify-center text-gray-600 dark:text-gray-100 transition duration-200 ease-in-out cursor-pointer;
+    @apply font-bold flex shrink-0 items-center justify-center whitespace-nowrap min-h-[44px] touch-manipulation text-gray-600 dark:text-gray-100 transition duration-200 ease-in-out cursor-pointer;
   
     &.tab-nav-disabled {
       @apply opacity-60 cursor-not-allowed;
@@ -16,11 +16,11 @@
   }
   
   .tab-nav-underline {
-    @apply py-3 px-5 border-b-2 border-transparent;
+    @apply py-2.5 px-3.5 sm:py-3 sm:px-5 border-b-2 border-transparent;
   }
   
   .tab-nav-pill {
-    @apply py-3 px-6 mr-1 rtl:ml-1 rounded-full;
+    @apply py-2.5 px-4 sm:py-3 sm:px-6 mr-1 rtl:ml-1 rounded-full;
   }
   
   .tab-nav-icon {

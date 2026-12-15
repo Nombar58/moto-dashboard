@@ -89,8 +89,8 @@ export function ErpDataTable<T>({
                 className,
             )}
         >
-            <div className="erp-table-toolbar flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 p-3 dark:border-gray-700">
-                <div className="w-full max-w-xs">
+            <div className="erp-table-toolbar flex flex-col items-stretch gap-2.5 border-b border-gray-200 p-3 dark:border-gray-700 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                <div className="w-full sm:max-w-xs">
                     <Input
                         size="sm"
                         value={globalFilter}
@@ -108,7 +108,7 @@ export function ErpDataTable<T>({
                     />
                 </div>
                 {toolbarActions && (
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                         {toolbarActions}
                     </div>
                 )}
@@ -186,7 +186,7 @@ export function ErpDataTable<T>({
             </Table>
 
             {filteredTotal > pageSize && (
-                <div className="erp-table-pagination flex items-center justify-end border-t border-gray-200 px-4 py-2.5 dark:border-gray-700">
+                <div className="erp-table-pagination flex flex-col items-center justify-between gap-2 border-t border-gray-200 px-3 py-2.5 dark:border-gray-700 sm:flex-row sm:justify-end sm:px-4">
                     <Pagination
                         displayTotal
                         total={filteredTotal}

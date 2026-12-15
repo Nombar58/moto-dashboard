@@ -12,15 +12,15 @@
   }
   
   .drawer-header {
-    @apply flex items-center justify-between py-4 px-6 border-b border-gray-200 dark:border-gray-700;
+    @apply flex items-center justify-between py-3 px-4 sm:py-4 sm:px-6 border-b border-gray-200 dark:border-gray-700;
   }
   
   .drawer-body {
-    @apply p-6 h-full overflow-y-auto;
+    @apply p-4 sm:p-6 h-full overflow-y-auto overscroll-contain;
   }
   
   .drawer-footer {
-    @apply flex items-center justify-between py-4 px-6 border-t border-gray-200 dark:border-gray-700;
+    @apply flex items-center justify-between py-3 px-4 sm:py-4 sm:px-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-gray-200 dark:border-gray-700;
   }
   
   .drawer-open {

@@ -13,6 +13,7 @@ import Button from '@/components/ui/Button'
 import Card from '@/components/ui/Card'
 import { Form, FormItem } from '@/components/ui/Form'
 import PasswordInput from '@/components/shared/PasswordInput'
+import Logo from '@/components/template/Logo'
 import SessionContext from '@/components/auth/AuthProvider/SessionContext'
 
 function checkPasswordPolicy(
@@ -143,6 +144,9 @@ export default function ChangePasswordPage() {
     return (
         <div className="flex min-h-screen items-center justify-center bg-gray-100 p-6 dark:bg-gray-900">
             <Card className="w-full max-w-md border border-gray-200 dark:border-gray-700">
+                <div className="mb-5 border-b border-gray-100 pb-4 dark:border-gray-800">
+                    <Logo type="full" logoWidth={40} logoHeight={40} />
+                </div>
                 <div className="mb-6 flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
                         <span

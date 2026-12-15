@@ -31,7 +31,12 @@ const Table = (props: TableProps) => {
     )
 
     return (
-        <div className={classNames(overflow && 'overflow-x-auto')}>
+        <div
+            className={classNames(
+                overflow &&
+                    'overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]',
+            )}
+        >
             <Component className={tableClass} {...rest} ref={ref}>
                 {children}
             </Component>

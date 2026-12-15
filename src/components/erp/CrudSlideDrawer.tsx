@@ -52,12 +52,13 @@ export function CrudSlideDrawer({
                 </span>
             }
             footer={
-                <div className="flex w-full items-center justify-end gap-2">
+                <div className="flex w-full items-center justify-end gap-2.5">
                     <Button
                         type="button"
                         variant="default"
                         disabled={submitting}
                         aria-disabled={submitting || undefined}
+                        className="flex-1 sm:flex-none min-h-11 sm:min-h-0 touch-manipulation"
                         onClick={onClose}
                     >
                         {cancelLabel}
@@ -68,6 +69,7 @@ export function CrudSlideDrawer({
                         disabled={submitting}
                         aria-disabled={submitting || undefined}
                         loading={submitting}
+                        className="flex-1 sm:flex-none min-h-11 sm:min-h-0 touch-manipulation"
                         onClick={onSubmit}
                     >
                         {submitLabel}
