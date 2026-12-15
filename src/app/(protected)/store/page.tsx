@@ -2112,9 +2112,9 @@ export default function StorePage() {
                         {recSuppliersDraft.map((line, idx) => (
                             <div
                                 key={idx}
-                                className="grid grid-cols-12 items-center gap-2"
+                                className="grid grid-cols-1 items-center gap-2 rounded-lg border border-gray-100 p-2 dark:border-gray-800 sm:grid-cols-12 sm:border-0 sm:p-0"
                             >
-                                <div className="col-span-5">
+                                <div className="sm:col-span-5">
                                     <Select
                                         size="sm"
                                         options={supplierOptions}
@@ -2141,7 +2141,7 @@ export default function StorePage() {
                                         }
                                     />
                                 </div>
-                                <div className="col-span-3">
+                                <div className="sm:col-span-3">
                                     <Input
                                         size="sm"
                                         type="number"
@@ -2164,7 +2164,7 @@ export default function StorePage() {
                                         }
                                     />
                                 </div>
-                                <div className="col-span-3">
+                                <div className="sm:col-span-3">
                                     <Input
                                         size="sm"
                                         type="number"
@@ -2187,7 +2187,7 @@ export default function StorePage() {
                                         }
                                     />
                                 </div>
-                                <div className="col-span-1 flex justify-end">
+                                <div className="flex justify-end sm:col-span-1">
                                     {recSuppliersDraft.length > 1 && (
                                         <IconActionButton
                                             icon={<PiXDuotone />}

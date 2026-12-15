@@ -552,7 +552,7 @@ export function AnalyticsSpecsTab({
                             />
                         </FormItem>
                     ) : (
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <FormItem label="Max %FFA" asterisk>
                                 <Input
                                     type="number"

@@ -49,6 +49,7 @@ const Dialog = (props: DialogProps) => {
     const contentStyle = {
         content: {
             inset: 'unset',
+            maxWidth: 'calc(100vw - 1.5rem)',
         },
         ...style,
     }

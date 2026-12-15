@@ -472,7 +472,7 @@ function TraceabilityExplorerInner() {
                         <PiGitForkDuotone />
                     </span>
                     <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                             <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">
                                 Traceability Explorer
                             </h1>
@@ -539,7 +539,7 @@ function TraceabilityExplorerInner() {
                     onSubmit={handleSubmit}
                     className="flex flex-wrap items-center gap-3"
                 >
-                    <div className="min-w-[260px] flex-1">
+                    <div className="w-full min-w-0 flex-1 sm:min-w-[260px]">
                         <Input
                             type="search"
                             value={query}
@@ -555,7 +555,7 @@ function TraceabilityExplorerInner() {
                             onChange={(e) => setQuery(e.target.value)}
                         />
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                         <Button
                             type="button"
                             size="sm"
@@ -680,7 +680,7 @@ function TraceabilityExplorerInner() {
                         />
                     </div>
 
-                    <div className="flex items-stretch gap-3 overflow-x-auto pb-2">
+                    <div className="flex items-stretch gap-3 overflow-x-auto overscroll-x-contain pb-2 [-webkit-overflow-scrolling:touch]">
                         {groupedStages.map((group, idx) => {
                             const meta = STAGE_META[group.stage]
                             return (
@@ -688,9 +688,9 @@ function TraceabilityExplorerInner() {
                                     key={group.stage}
                                     className="flex items-stretch gap-3"
                                 >
-                                    <div className="w-64 shrink-0 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-800">
+                                    <div className="w-[82vw] max-w-[280px] shrink-0 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-800 sm:w-64">
                                         <div className="mb-3 flex items-center justify-between border-b border-gray-100 pb-2 dark:border-gray-700">
-                                            <div className="flex items-center gap-2">
+                                            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                                                 <span
                                                     aria-hidden="true"
                                                     className={`inline-flex h-7 w-7 items-center justify-center rounded-lg text-base ${meta.accent}`}

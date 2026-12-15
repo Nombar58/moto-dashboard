@@ -1712,9 +1712,9 @@ export default function PurchasePage() {
                             {soLinesDraft.map((line, index) => (
                                 <div
                                     key={index}
-                                    className="grid grid-cols-12 items-end gap-2 rounded-lg border border-gray-100 bg-gray-50 p-2 dark:border-gray-700 dark:bg-gray-900"
+                                    className="grid grid-cols-1 items-end gap-2 rounded-lg border border-gray-100 bg-gray-50 p-2.5 dark:border-gray-700 dark:bg-gray-900 sm:grid-cols-12 sm:p-2"
                                 >
-                                    <div className="col-span-5">
+                                    <div className="sm:col-span-5">
                                         <label className="mb-1 block text-[11px] font-semibold text-gray-500">
                                             Product SKU
                                         </label>
@@ -1744,7 +1744,7 @@ export default function PurchasePage() {
                                             }
                                         />
                                     </div>
-                                    <div className="col-span-3">
+                                    <div className="sm:col-span-3">
                                         <label className="mb-1 block text-[11px] font-semibold text-gray-500">
                                             Qty (kg)
                                         </label>
@@ -1769,7 +1769,7 @@ export default function PurchasePage() {
                                             }
                                         />
                                     </div>
-                                    <div className="col-span-3">
+                                    <div className="sm:col-span-3">
                                         <label className="mb-1 block text-[11px] font-semibold text-gray-500">
                                             Price / kg
                                         </label>
@@ -1795,7 +1795,7 @@ export default function PurchasePage() {
                                             }
                                         />
                                     </div>
-                                    <div className="col-span-1 flex justify-end">
+                                    <div className="flex justify-end sm:col-span-1">
                                         <IconActionButton
                                             icon={<PiTrashDuotone />}
                                             label="Remove Line"
@@ -2084,7 +2084,7 @@ export default function PurchasePage() {
                         }
                     >
                         <div className="space-y-5 text-xs text-gray-800">
-                            <div className="grid grid-cols-2 gap-4 rounded-lg border border-gray-200 p-4">
+                            <div className="grid grid-cols-1 gap-4 rounded-lg border border-gray-200 p-4 sm:grid-cols-2 print:grid-cols-2">
                                 <div>
                                     <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
                                         Customer
@@ -2165,7 +2165,8 @@ export default function PurchasePage() {
                                 </div>
                             </div>
 
-                            <table className="w-full border-collapse border border-gray-300 text-xs">
+                            <div className="overflow-x-auto">
+                            <table className="w-full min-w-[560px] border-collapse border border-gray-300 text-xs">
                                 <thead>
                                     <tr className="bg-gray-100 text-left">
                                         <th className="border border-gray-300 px-3 py-2">
@@ -2250,8 +2251,9 @@ export default function PurchasePage() {
                                     </tr>
                                 </tfoot>
                             </table>
+                            </div>
 
-                            <div className="grid grid-cols-3 gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3 font-mono tabular-nums">
+                            <div className="grid grid-cols-1 gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3 font-mono tabular-nums sm:grid-cols-3 print:grid-cols-3">
                                 <div>
                                     <span className="text-gray-500">
                                         Ordered:{' '}
@@ -2278,7 +2280,7 @@ export default function PurchasePage() {
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-3 gap-6 pt-8 text-center">
+                            <div className="grid grid-cols-1 gap-6 pt-8 text-center sm:grid-cols-3 print:grid-cols-3">
                                 <div className="border-t border-gray-400 pt-2">
                                     Prepared By (Purchase)
                                 </div>

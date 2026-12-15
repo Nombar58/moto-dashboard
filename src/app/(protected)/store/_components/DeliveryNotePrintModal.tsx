@@ -44,7 +44,7 @@ export function DeliveryNotePrintModal({
                 }
             >
                 <div className="space-y-5 text-xs text-gray-800">
-                    <div className="grid grid-cols-2 gap-4 rounded-lg border border-gray-200 p-4">
+                    <div className="grid grid-cols-1 gap-4 rounded-lg border border-gray-200 p-4 sm:grid-cols-2 print:grid-cols-2">
                         <div>
                             <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
                                 Deliver To (Customer)
@@ -144,7 +144,8 @@ export function DeliveryNotePrintModal({
                         </span>
                     </div>
 
-                    <table className="w-full border-collapse border border-gray-300 text-xs">
+                    <div className="overflow-x-auto">
+                    <table className="w-full min-w-[560px] border-collapse border border-gray-300 text-xs">
                         <thead>
                             <tr className="bg-gray-100 text-left">
                                 <th className="border border-gray-300 px-3 py-2">
@@ -253,8 +254,9 @@ export function DeliveryNotePrintModal({
                             </tr>
                         </tfoot>
                     </table>
+                    </div>
 
-                    <div className="grid grid-cols-2 gap-16 px-8 pt-24 text-center">
+                    <div className="grid grid-cols-1 gap-10 px-2 pt-14 text-center sm:grid-cols-2 sm:gap-16 sm:px-8 sm:pt-24 print:grid-cols-2 print:gap-16 print:px-8 print:pt-24">
                         <div>
                             <div className="h-12" />
                             <div className="border-t border-gray-400 pt-2">

@@ -142,7 +142,7 @@ export default function ChangePasswordPage() {
     }
 
     return (
-        <div className="flex min-h-screen items-center justify-center bg-gray-100 p-6 dark:bg-gray-900">
+        <div className="flex min-h-screen items-center justify-center bg-gray-100 p-4 dark:bg-gray-900 sm:p-6">
             <Card className="w-full max-w-md border border-gray-200 dark:border-gray-700">
                 <div className="mb-5 border-b border-gray-100 pb-4 dark:border-gray-800">
                     <Logo type="full" logoWidth={40} logoHeight={40} />

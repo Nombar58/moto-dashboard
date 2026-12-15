@@ -9,11 +9,11 @@ export default function NotFound() {
     return (
         <div className="flex flex-auto flex-col h-[100vh]">
             <div className="h-full bg-white dark:bg-gray-800">
-                <Container className="flex flex-col flex-auto items-center justify-center min-w-0 h-full">
-                    <div className="min-w-[320px] md:min-w-[500px] max-w-[500px]">
+                <Container className="flex flex-col flex-auto items-center justify-center min-w-0 h-full px-4">
+                    <div className="w-full max-w-[500px]">
                         <div className="text-center">
                             <div className="mb-10 flex justify-center">
-                                <NotFound404 height={350} width={350} />
+                                <NotFound404 height={280} width={280} />
                             </div>
                             <h2>Ops! Page not found</h2>
                             <p className="text-lg mt-6">

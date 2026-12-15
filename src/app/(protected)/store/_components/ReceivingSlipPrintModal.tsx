@@ -79,7 +79,7 @@ export function ReceivingSlipPrintModal({
                     >
                         เลือกเลข RCV :
                     </label>
-                    <div className="min-w-[280px] flex-1">
+                    <div className="w-full min-w-0 flex-1 sm:min-w-[280px]">
                         <Select<SelectOption>
                             inputId="rcv-print-selector"
                             size="sm"
@@ -111,7 +111,7 @@ export function ReceivingSlipPrintModal({
             >
                 <div className="space-y-5 text-xs text-gray-800">
                     {/* RCV Header & Suppliers Card */}
-                    <div className="grid grid-cols-2 gap-4 rounded-lg border border-gray-200 p-4">
+                    <div className="grid grid-cols-1 gap-4 rounded-lg border border-gray-200 p-4 sm:grid-cols-2 print:grid-cols-2">
                         <div className="space-y-1.5">
                             <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
                                 ข้อมูลผู้ขาย (Suppliers)
@@ -187,7 +187,8 @@ export function ReceivingSlipPrintModal({
                     </div>
 
                     {/* RM Lots Table under this RCV */}
-                    <table className="w-full border-collapse border border-gray-300 text-xs">
+                    <div className="overflow-x-auto">
+                        <table className="w-full min-w-[620px] border-collapse border border-gray-300 text-xs">
                         <thead>
                             <tr className="bg-gray-100 text-left">
                                 <th className="border border-gray-300 px-2.5 py-2">
@@ -290,6 +291,7 @@ export function ReceivingSlipPrintModal({
                             </tr>
                         </tfoot>
                     </table>
+                    </div>
 
                     {/* Cold Storage Put-Away Detail */}
                     {putAwayRows.length > 0 && (
@@ -297,7 +299,8 @@ export function ReceivingSlipPrintModal({
                             <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
                                 รายการจัดเก็บเข้าห้องเย็น (Cold Put-Aways)
                             </div>
-                            <table className="w-full border-collapse border border-gray-300 text-xs">
+                            <div className="overflow-x-auto">
+                            <table className="w-full min-w-[520px] border-collapse border border-gray-300 text-xs">
                                 <thead>
                                     <tr className="bg-gray-50 text-left">
                                         <th className="border border-gray-300 px-2.5 py-1.5">
@@ -339,11 +342,12 @@ export function ReceivingSlipPrintModal({
                                     ))}
                                 </tbody>
                             </table>
+                            </div>
                         </div>
                     )}
 
                     {/* Signature Block */}
-                    <div className="grid grid-cols-2 gap-16 px-8 pt-24 text-center">
+                    <div className="grid grid-cols-1 gap-10 px-2 pt-14 text-center sm:grid-cols-2 sm:gap-16 sm:px-8 sm:pt-24 print:grid-cols-2 print:gap-16 print:px-8 print:pt-24">
                         <div>
                             <div className="h-12" />
                             <div className="border-t border-gray-400 pt-2">

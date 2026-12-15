@@ -814,9 +814,9 @@ export function DeliveriesTab({
                                 {packageLines.map((line, idx) => (
                                     <div
                                         key={idx}
-                                        className="grid grid-cols-12 items-center gap-2"
+                                        className="flex items-center gap-2"
                                     >
-                                        <div className="col-span-11">
+                                        <div className="min-w-0 flex-1">
                                             <Select
                                                 size="sm"
                                                 options={packageOptions}
@@ -842,7 +842,7 @@ export function DeliveriesTab({
                                                 }
                                             />
                                         </div>
-                                        <div className="col-span-1 flex justify-end">
+                                        <div className="shrink-0 flex justify-end">
                                             {packageLines.length > 1 && (
                                                 <IconActionButton
                                                     icon={<PiXDuotone />}
@@ -887,9 +887,9 @@ export function DeliveriesTab({
                                 {cracklingLines.map((line, idx) => (
                                     <div
                                         key={idx}
-                                        className="grid grid-cols-12 items-center gap-2"
+                                        className="grid grid-cols-1 items-center gap-2 rounded-lg border border-gray-100 p-2 dark:border-gray-800 sm:grid-cols-12 sm:border-0 sm:p-0"
                                     >
-                                        <div className="col-span-8">
+                                        <div className="sm:col-span-8">
                                             <Select
                                                 size="sm"
                                                 options={cracklingOptions}
@@ -916,7 +916,7 @@ export function DeliveriesTab({
                                                 }
                                             />
                                         </div>
-                                        <div className="col-span-3">
+                                        <div className="sm:col-span-3">
                                             <Input
                                                 size="sm"
                                                 type="number"
@@ -939,7 +939,7 @@ export function DeliveriesTab({
                                                 }
                                             />
                                         </div>
-                                        <div className="col-span-1 flex justify-end">
+                                        <div className="flex justify-end sm:col-span-1">
                                             {cracklingLines.length > 1 && (
                                                 <IconActionButton
                                                     icon={<PiXDuotone />}

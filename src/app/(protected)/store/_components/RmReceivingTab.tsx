@@ -10,6 +10,8 @@ import {
     PiPlusCircleDuotone,
     PiPrinterDuotone,
     PiSnowflakeDuotone,
+    PiSquaresFourDuotone,
+    PiTableDuotone,
     PiTrashDuotone,
 } from 'react-icons/pi'
 import Button from '@/components/ui/Button'
@@ -18,6 +20,7 @@ import Pagination from '@/components/ui/Pagination'
 import Table from '@/components/ui/Table'
 import Tag from '@/components/ui/Tag'
 import { IconActionButton, StatusPill } from '@/components/erp'
+import useIsMobileViewport from '@/utils/hooks/useIsMobileViewport'
 import {
     formatDateIsoDisplay,
     formatKg,
@@ -48,6 +51,22 @@ export interface RmReceivingTabProps {
 
 const PAGE_SIZE = 20
 
+function computeRmLotMetrics(
+    rec: ReceivingRow,
+    headOfFifoSet: Set<string>,
+) {
+    const isHead = headOfFifoSet.has(rec.lotNo)
+    const remaining = Number(rec.remainingKg)
+    const putAwayKg = round3(
+        rec.coldPutAways.reduce((sum, pa) => sum + Number(pa.kg), 0),
+    )
+    const unstored = Math.max(0, round3(Number(rec.netKg) - putAwayKg))
+    const cabCodes = Array.from(
+        new Set(rec.coldPutAways.map((pa) => pa.cabinetCode)),
+    )
+    return { isHead, remaining, putAwayKg, unstored, cabCodes }
+}
+
 export function RmReceivingTab({
     receivings,
     loading,
@@ -62,6 +81,11 @@ export function RmReceivingTab({
     const [searchQuery, setSearchQuery] = useState('')
     const [pageIndex, setPageIndex] = useState(0)
     const [expandedRcvs, setExpandedRcvs] = useState<Record<string, boolean>>({})
+    const isMobile = useIsMobileViewport()
+    const [mobileViewMode, setMobileViewMode] = useState<'cards' | 'table'>(
+        'cards',
+    )
+    const showMobileCards = isMobile && mobileViewMode === 'cards'
 
     const rcvGroups = useMemo(
         () => groupReceivingsByRcv(receivings),
@@ -150,8 +174,8 @@ export function RmReceivingTab({
     return (
         <div className="rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
             {/* Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 p-3 dark:border-gray-700">
-                <div className="w-full max-w-sm">
+            <div className="flex flex-col items-stretch gap-2.5 border-b border-gray-200 p-3 dark:border-gray-700 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                <div className="w-full sm:max-w-sm">
                     <Input
                         size="sm"
                         value={searchQuery}
@@ -170,6 +194,48 @@ export function RmReceivingTab({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                    {isMobile && (
+                        <div
+                            role="group"
+                            aria-label="Receiving view mode"
+                            className="inline-flex items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-900"
+                        >
+                            <button
+                                type="button"
+                                aria-pressed={mobileViewMode === 'cards'}
+                                onClick={() => setMobileViewMode('cards')}
+                                className={classNames(
+                                    'inline-flex min-h-9 cursor-pointer touch-manipulation items-center gap-1 rounded-md px-2.5 text-xs font-semibold transition-colors',
+                                    mobileViewMode === 'cards'
+                                        ? 'bg-white text-primary shadow-sm dark:bg-gray-800'
+                                        : 'text-gray-500 hover:text-gray-900 dark:text-gray-400',
+                                )}
+                            >
+                                <PiSquaresFourDuotone
+                                    aria-hidden="true"
+                                    className="text-base"
+                                />
+                                <span>Cards</span>
+                            </button>
+                            <button
+                                type="button"
+                                aria-pressed={mobileViewMode === 'table'}
+                                onClick={() => setMobileViewMode('table')}
+                                className={classNames(
+                                    'inline-flex min-h-9 cursor-pointer touch-manipulation items-center gap-1 rounded-md px-2.5 text-xs font-semibold transition-colors',
+                                    mobileViewMode === 'table'
+                                        ? 'bg-white text-primary shadow-sm dark:bg-gray-800'
+                                        : 'text-gray-500 hover:text-gray-900 dark:text-gray-400',
+                                )}
+                            >
+                                <PiTableDuotone
+                                    aria-hidden="true"
+                                    className="text-base"
+                                />
+                                <span>Table</span>
+                            </button>
+                        </div>
+                    )}
                     <Button
                         size="sm"
                         variant="default"
@@ -192,8 +258,260 @@ export function RmReceivingTab({
                 </div>
             </div>
 
-            {/* RCV Master Table */}
-            <Table compact hoverable>
+            {showMobileCards ? (
+                <div
+                    data-testid="rcv-mobile-cards"
+                    className="space-y-3 p-3"
+                >
+                    {pageGroups.length === 0 ? (
+                        <div className="py-8 text-center text-sm text-gray-400">
+                            {loading
+                                ? 'Loading receivings...'
+                                : 'No RM receivings found'}
+                        </div>
+                    ) : (
+                        pageGroups.map((group) => {
+                            const isExpanded =
+                                expandedRcvs[group.receivingNo] ??
+                                searchMatchesChildLot.has(group.receivingNo)
+                            const hasHeadFifo = group.lots.some((lot) =>
+                                headOfFifoSet.has(lot.lotNo),
+                            )
+                            return (
+                                <div
+                                    key={group.receivingNo}
+                                    className="rounded-xl border border-gray-200 bg-white p-3.5 dark:border-gray-700 dark:bg-gray-800/70"
+                                >
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <span className="font-mono text-sm font-bold tabular-nums text-gray-900 dark:text-gray-100">
+                                                    {group.receivingNo}
+                                                </span>
+                                                <Tag className="border-primary/20 bg-primary-subtle font-mono text-[10px] font-semibold tabular-nums text-primary">
+                                                    {group.lotCount} RM
+                                                </Tag>
+                                            </div>
+                                            <div className="mt-0.5 font-mono text-xs tabular-nums text-gray-500">
+                                                {formatDateIsoDisplay(
+                                                    group.receivedAt,
+                                                )}
+                                                {group.vehicleNo
+                                                    ? ` · ${group.vehicleNo}`
+                                                    : ''}
+                                            </div>
+                                        </div>
+                                        <div className="shrink-0">
+                                            {hasHeadFifo ? (
+                                                <StatusPill
+                                                    status="FIFO"
+                                                    code="FIFO"
+                                                />
+                                            ) : group.totalRemainingKg > 0 ? (
+                                                <StatusPill
+                                                    status="ACTIVE"
+                                                    code="IN_STOCK"
+                                                />
+                                            ) : (
+                                                <StatusPill
+                                                    status="INACTIVE"
+                                                    code="DEPLETED"
+                                                />
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-gray-100 pt-2.5 font-mono text-xs tabular-nums dark:border-gray-700">
+                                        <div>
+                                            <div className="text-[10px] font-semibold uppercase text-gray-400">
+                                                Net / Remaining
+                                            </div>
+                                            <div className="font-bold text-gray-900 dark:text-gray-100">
+                                                {formatKg(
+                                                    group.totalRemainingKg,
+                                                )}{' '}
+                                                / {formatKg(group.totalNetKg)}{' '}
+                                                kg
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <div className="text-[10px] font-semibold uppercase text-gray-400">
+                                                Raw Materials
+                                            </div>
+                                            <div className="truncate font-semibold text-gray-700 dark:text-gray-300">
+                                                {group.rawMaterialSkus.join(
+                                                    ', ',
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-2.5 dark:border-gray-700">
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="plain"
+                                            aria-label={`Toggle RM lots for ${group.receivingNo}`}
+                                            aria-expanded={isExpanded}
+                                            icon={
+                                                isExpanded ? (
+                                                    <PiCaretDownDuotone aria-hidden="true" />
+                                                ) : (
+                                                    <PiCaretRightDuotone aria-hidden="true" />
+                                                )
+                                            }
+                                            onClick={() =>
+                                                toggleExpand(group.receivingNo)
+                                            }
+                                        >
+                                            {isExpanded
+                                                ? 'Hide RM Lots'
+                                                : `RM Lots (${group.lotCount})`}
+                                        </Button>
+                                        <IconActionButton
+                                            icon={<PiPrinterDuotone />}
+                                            label={`Print ใบรับวัตถุดิบ ${group.receivingNo}`}
+                                            tone="primary"
+                                            onClick={() =>
+                                                onPrintRcv(group.receivingNo)
+                                            }
+                                        />
+                                    </div>
+
+                                    {isExpanded && (
+                                        <div
+                                            data-testid={`rcv-children-${group.receivingNo}`}
+                                            className="mt-3 space-y-2 border-t border-gray-200 pt-3 dark:border-gray-700"
+                                        >
+                                            {group.lots.map((rec) => {
+                                                const {
+                                                    isHead,
+                                                    remaining,
+                                                    unstored,
+                                                    cabCodes,
+                                                } = computeRmLotMetrics(
+                                                    rec,
+                                                    headOfFifoSet,
+                                                )
+                                                return (
+                                                    <div
+                                                        key={rec.lotNo}
+                                                        className="rounded-lg border border-gray-200 bg-gray-50 p-2.5 dark:border-gray-700 dark:bg-gray-900/50"
+                                                    >
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="font-mono text-xs font-bold tabular-nums text-gray-900 dark:text-gray-100">
+                                                                {rec.lotNo}
+                                                            </span>
+                                                            {isHead ? (
+                                                                <StatusPill
+                                                                    status="FIFO"
+                                                                    code="FIFO"
+                                                                />
+                                                            ) : remaining > 0 ? (
+                                                                <StatusPill
+                                                                    status="ACTIVE"
+                                                                    code="IN_STOCK"
+                                                                />
+                                                            ) : (
+                                                                <StatusPill
+                                                                    status="INACTIVE"
+                                                                    code="DEPLETED"
+                                                                />
+                                                            )}
+                                                        </div>
+                                                        <div className="mt-1 font-mono text-xs tabular-nums text-gray-600 dark:text-gray-300">
+                                                            {rec.rawMaterialSku}{' '}
+                                                            ·{' '}
+                                                            {formatKg(
+                                                                rec.remainingKg,
+                                                            )}{' '}
+                                                            /{' '}
+                                                            {formatKg(
+                                                                rec.netKg,
+                                                            )}{' '}
+                                                            kg
+                                                        </div>
+                                                        {cabCodes.length > 0 && (
+                                                            <div className="mt-1 flex flex-wrap gap-1">
+                                                                {cabCodes.map(
+                                                                    (code) => (
+                                                                        <Tag
+                                                                            key={
+                                                                                code
+                                                                            }
+                                                                            className="inline-flex items-center gap-1 font-mono text-[11px]"
+                                                                        >
+                                                                            <PiSnowflakeDuotone aria-hidden="true" />
+                                                                            {
+                                                                                code
+                                                                            }
+                                                                        </Tag>
+                                                                    ),
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                        {canWrite && (
+                                                            <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+                                                                {unstored >
+                                                                    0 && (
+                                                                    <IconActionButton
+                                                                        icon={
+                                                                            <PiSnowflakeDuotone />
+                                                                        }
+                                                                        label={`Put-Away ${rec.lotNo}`}
+                                                                        tone="primary"
+                                                                        onClick={() =>
+                                                                            onPutAwayLot(
+                                                                                {
+                                                                                    lotNo: rec.lotNo,
+                                                                                    unstoredKg:
+                                                                                        unstored,
+                                                                                    netKg: rec.netKg,
+                                                                                    receivedAt:
+                                                                                        rec.receivedAt,
+                                                                                },
+                                                                            )
+                                                                        }
+                                                                    />
+                                                                )}
+                                                                <IconActionButton
+                                                                    icon={
+                                                                        <PiPencilSimpleDuotone />
+                                                                    }
+                                                                    label={`Edit ${rec.lotNo}`}
+                                                                    onClick={() =>
+                                                                        onEditLot(
+                                                                            rec,
+                                                                        )
+                                                                    }
+                                                                />
+                                                                <IconActionButton
+                                                                    icon={
+                                                                        <PiTrashDuotone />
+                                                                    }
+                                                                    label={`Delete ${rec.lotNo}`}
+                                                                    tone="danger"
+                                                                    onClick={() =>
+                                                                        onDeleteLot(
+                                                                            rec,
+                                                                        )
+                                                                    }
+                                                                />
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                )
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+                            )
+                        })
+                    )}
+                </div>
+            ) : (
+                /* RCV Master Table */
+                <Table compact hoverable>
                 <THead>
                     <Tr>
                         <Th>RCV No.</Th>
@@ -456,48 +774,15 @@ export function RmReceivingTab({
                                                         <TBody>
                                                             {group.lots.map(
                                                                 (rec) => {
-                                                                    const isHead =
-                                                                        headOfFifoSet.has(
-                                                                            rec.lotNo,
-                                                                        )
-                                                                    const remaining =
-                                                                        Number(
-                                                                            rec.remainingKg,
-                                                                        )
-                                                                    const putAwayKg =
-                                                                        round3(
-                                                                            rec.coldPutAways.reduce(
-                                                                                (
-                                                                                    sum,
-                                                                                    pa,
-                                                                                ) =>
-                                                                                    sum +
-                                                                                    Number(
-                                                                                        pa.kg,
-                                                                                    ),
-                                                                                0,
-                                                                            ),
-                                                                        )
-                                                                    const unstored =
-                                                                        Math.max(
-                                                                            0,
-                                                                            round3(
-                                                                                Number(
-                                                                                    rec.netKg,
-                                                                                ) -
-                                                                                    putAwayKg,
-                                                                            ),
-                                                                        )
-                                                                    const cabCodes =
-                                                                        Array.from(
-                                                                            new Set(
-                                                                                rec.coldPutAways.map(
-                                                                                    (
-                                                                                        pa,
-                                                                                    ) =>
-                                                                                        pa.cabinetCode,
-                                                                                ),
-                                                                            ),
+                                                                    const {
+                                                                        isHead,
+                                                                        remaining,
+                                                                        unstored,
+                                                                        cabCodes,
+                                                                    } =
+                                                                        computeRmLotMetrics(
+                                                                            rec,
+                                                                            headOfFifoSet,
                                                                         )
 
                                                                     return (
@@ -699,9 +984,10 @@ export function RmReceivingTab({
                     )}
                 </TBody>
             </Table>
+            )}
 
             {filteredGroups.length > PAGE_SIZE && (
-                <div className="flex items-center justify-end border-t border-gray-200 px-4 py-2.5 dark:border-gray-700">
+                <div className="flex flex-col items-center justify-between gap-2 border-t border-gray-200 px-3 py-2.5 dark:border-gray-700 sm:flex-row sm:justify-end sm:px-4">
                     <Pagination
                         displayTotal
                         total={filteredGroups.length}

@@ -32,11 +32,11 @@ export function PrintA4Frame({
     return (
         <div
             className={classNames(
-                'print-a4-frame mx-auto w-full max-w-[210mm] rounded-xl border border-gray-200 bg-white p-6 text-gray-900',
+                'print-a4-frame mx-auto w-full max-w-[210mm] rounded-xl border border-gray-200 bg-white p-4 text-gray-900 sm:p-6 print:border-0 print:p-0',
                 className,
             )}
         >
-            <div className="mb-5 flex items-start justify-between gap-4 border-b border-gray-200 pb-4">
+            <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-gray-200 pb-4">
                 <div className="flex items-center gap-3">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img

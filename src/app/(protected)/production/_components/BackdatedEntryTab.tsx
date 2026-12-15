@@ -718,7 +718,7 @@ export function BackdatedEntryTab({
                         <div className="flex flex-wrap items-end justify-between gap-3">
                             <FormItem
                                 label="Paper Sheet Note"
-                                className="flex-1 min-w-[240px] mb-0"
+                                className="mb-0 w-full min-w-0 flex-1 sm:min-w-[240px]"
                             >
                                 <Input
                                     disabled={!canWrite}

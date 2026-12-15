@@ -284,8 +284,8 @@ export default function ExecutiveDashboardPage() {
                     </div>
                 </div>
 
-                <div className="no-print flex flex-wrap items-center gap-2">
-                    <GlobalTraceSearch className="w-60 sm:w-72" />
+                <div className="no-print flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                    <GlobalTraceSearch className="w-full min-w-0 flex-1 sm:w-72 sm:flex-none" />
                     <IconActionButton
                         icon={<PiArrowsClockwiseDuotone />}
                         label="Refresh executive dashboard"
@@ -309,7 +309,7 @@ export default function ExecutiveDashboardPage() {
             </header>
 
             {/* Date Range Presets */}
-            <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-2.5 dark:border-gray-700 dark:bg-gray-800">
+            <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-3 py-2.5 dark:border-gray-700 dark:bg-gray-800 sm:px-4">
                 <div
                     role="group"
                     aria-label="Date range presets"

@@ -5,9 +5,9 @@ type SideProps = CommonProps
 
 const Side = ({ children, ...rest }: SideProps) => {
     return (
-        <div className="flex h-full p-6 bg-white dark:bg-gray-800">
-            <div className=" flex flex-col justify-center items-center flex-1">
-                <div className="w-full xl:max-w-[450px] px-8 max-w-[380px]">
+        <div className="flex h-full bg-white p-4 dark:bg-gray-800 sm:p-6">
+            <div className="flex flex-1 flex-col items-center justify-center">
+                <div className="w-full max-w-[380px] px-4 sm:px-8 xl:max-w-[450px]">
                     {children
                         ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
                           cloneElement(children as React.ReactElement<any>, {

@@ -231,12 +231,12 @@ export default function DepartmentDashboardPage() {
                     </div>
                 </div>
 
-                <div className="no-print flex flex-wrap items-center gap-2">
-                    <GlobalTraceSearch className="w-56 sm:w-64" />
+                <div className="no-print flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                    <GlobalTraceSearch className="w-full min-w-0 flex-1 sm:w-64 sm:flex-none" />
                     {activeMeta && (
                         <Link
                             href={activeMeta.moduleHref}
-                            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-white transition-colors hover:bg-primary-deep"
+                            className="inline-flex min-h-11 sm:min-h-9 touch-manipulation items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-white transition-colors hover:bg-primary-deep"
                         >
                             <PiArrowSquareOutDuotone
                                 aria-hidden="true"
@@ -260,7 +260,7 @@ export default function DepartmentDashboardPage() {
             {visibleDepts.length > 0 && (
                 <nav
                     aria-label="Department Switcher"
-                    className="no-print flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 dark:border-gray-700 dark:bg-gray-800"
+                    className="no-print flex flex-nowrap items-center gap-2 overflow-x-auto rounded-xl border border-gray-200 bg-white px-3 py-2 [-webkit-overflow-scrolling:touch] dark:border-gray-700 dark:bg-gray-800 sm:flex-wrap sm:px-4 sm:py-2.5"
                 >
                     {visibleDepts.map((dept) => {
                         const active = dept.slug === validDept
@@ -271,6 +271,7 @@ export default function DepartmentDashboardPage() {
                                 size="xs"
                                 variant={active ? 'solid' : 'default'}
                                 aria-pressed={active}
+                                className="shrink-0 whitespace-nowrap"
                                 icon={
                                     <span
                                         aria-hidden="true"

@@ -36,7 +36,7 @@ export function CoaPrintModal({ coa, onClose }: CoaPrintModalProps) {
             >
                 <div className="space-y-5 text-xs text-gray-800">
                     {/* Customer & Document Reference Block */}
-                    <div className="grid grid-cols-2 gap-4 rounded-lg border border-gray-200 p-4">
+                    <div className="grid grid-cols-1 gap-4 rounded-lg border border-gray-200 p-4 sm:grid-cols-2 print:grid-cols-2">
                         <div>
                             <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
                                 Customer / Buyer
@@ -121,7 +121,7 @@ export function CoaPrintModal({ coa, onClose }: CoaPrintModalProps) {
                     </div>
 
                     {/* Product & Lot Summary */}
-                    <div className="grid grid-cols-3 gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs">
+                    <div className="grid grid-cols-1 gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs sm:grid-cols-3 print:grid-cols-3">
                         <div>
                             <div className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
                                 Product
@@ -164,7 +164,8 @@ export function CoaPrintModal({ coa, onClose }: CoaPrintModalProps) {
                     </div>
 
                     {/* Analytical Test Results Table */}
-                    <table className="w-full border-collapse border border-gray-300 text-xs">
+                    <div className="overflow-x-auto">
+                    <table className="w-full min-w-[540px] border-collapse border border-gray-300 text-xs">
                         <thead>
                             <tr className="bg-gray-100 text-left">
                                 <th className="border border-gray-300 px-3 py-2">
@@ -219,9 +220,10 @@ export function CoaPrintModal({ coa, onClose }: CoaPrintModalProps) {
                             </tr>
                         </tfoot>
                     </table>
+                    </div>
 
                     {/* Sign-off Block */}
-                    <div className="grid grid-cols-2 gap-8 pt-10 text-center">
+                    <div className="grid grid-cols-1 gap-8 pt-10 text-center sm:grid-cols-2 print:grid-cols-2">
                         <div>
                             <div className="mb-8 font-mono text-[11px] text-gray-700">
                                 {coa.signOff.issuedByName}
