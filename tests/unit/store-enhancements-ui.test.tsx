@@ -276,7 +276,7 @@ describe('Store Enhancements UI (Tanks, Drum/IBC Tare, Delivery Note Print)', ()
         expect(postedBody.grossKg).toBe(800)
     })
 
-    it('renders น้ำหนักถังรวม (Drum/IBC) column in ConsolidationsTab', () => {
+    it('does not render น้ำหนักถังรวม (Drum/IBC) column in ConsolidationsTab', () => {
         const consolidations: ConsolidationRow[] = [
             {
                 clLotNo: 'CL-261214-01',
@@ -329,9 +329,10 @@ describe('Store Enhancements UI (Tanks, Drum/IBC Tare, Delivery Note Print)', ()
             />,
         )
 
-        expect(screen.getByText('น้ำหนักถังรวม (Drum/IBC)')).toBeInTheDocument()
-        expect(screen.getByText('120 kg')).toBeInTheDocument()
-        expect(screen.getByText('5 ถัง')).toBeInTheDocument()
+        expect(screen.getByText('CL-261214-01')).toBeInTheDocument()
+        expect(
+            screen.queryByText('น้ำหนักถังรวม (Drum/IBC)'),
+        ).not.toBeInTheDocument()
     })
 
     it('removes Driver / Carrier and enlarges signature space on DeliveryNotePrintModal', () => {

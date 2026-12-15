@@ -34,7 +34,6 @@ import {
     type SelectOption,
     type TankOption,
 } from './production-utils'
-import { summarizeDrumIbcTare } from '@/lib/packaging-summary'
 
 export interface ConsolidationsTabProps {
     canWrite: boolean
@@ -377,30 +376,6 @@ export function ConsolidationsTab({
                             status={rem > 0 ? 'FIFO' : 'INACTIVE'}
                             code={`${formatKg(rem)} kg`}
                         />
-                    )
-                },
-            },
-            {
-                header: 'น้ำหนักถังรวม (Drum/IBC)',
-                id: 'containerTareSummary',
-                accessorFn: (row) =>
-                    summarizeDrumIbcTare(row.packaging).totalTareKg,
-                cell: ({ row }) => {
-                    const summary = summarizeDrumIbcTare(
-                        row.original.packaging,
-                    )
-                    if (summary.packageCount === 0) {
-                        return <span className="text-xs text-gray-400">—</span>
-                    }
-                    return (
-                        <div className="font-mono text-xs tabular-nums">
-                            <div className="font-semibold text-gray-900 dark:text-gray-100">
-                                {formatKg(summary.totalTareKg)} kg
-                            </div>
-                            <div className="text-[11px] text-gray-500">
-                                {summary.totalContainers} ถัง
-                            </div>
-                        </div>
                     )
                 },
             },
