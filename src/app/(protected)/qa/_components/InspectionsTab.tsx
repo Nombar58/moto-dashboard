@@ -109,6 +109,108 @@ export function InspectionsTab({
         [options.specs],
     )
 
+    const specPreview = useMemo(() => {
+        if (stageInput === 'CRACKLING') {
+            const maxMoist =
+                activeCkSpec?.maxMoisturePct != null
+                    ? Number(activeCkSpec.maxMoisturePct)
+                    : 10
+            const moist = Number(moisturePctInput)
+            const hasMoist =
+                moisturePctInput.trim() !== '' && Number.isFinite(moist)
+            if (!hasMoist) {
+                return {
+                    status: 'WAITING' as const,
+                    details: [`Spec Moisture <= ${maxMoist.toFixed(2)}%`],
+                }
+            }
+            const pass = moist <= maxMoist
+            return {
+                status: pass ? ('PASS' as const) : ('FAIL' as const),
+                details: [
+                    `Moisture ${moist.toFixed(2)}% ${pass ? '<=' : '>'} ${maxMoist.toFixed(2)}%`,
+                ],
+            }
+        }
+
+        const maxFfa =
+            activeOilSpec?.maxFfaPct != null
+                ? Number(activeOilSpec.maxFfaPct)
+                : 5
+        const maxMc =
+            activeOilSpec?.maxMcPct != null
+                ? Number(activeOilSpec.maxMcPct)
+                : 2
+        const ffa = Number(ffaPctInput)
+        const mc = Number(mcPctInput)
+        const hasFfa = ffaPctInput.trim() !== '' && Number.isFinite(ffa)
+        const hasMc = mcPctInput.trim() !== '' && Number.isFinite(mc)
+
+        if (!hasFfa && !hasMc) {
+            return {
+                status: 'WAITING' as const,
+                details: [
+                    `Spec %FFA <= ${maxFfa.toFixed(2)}%`,
+                    `Spec %MC <= ${maxMc.toFixed(2)}%`,
+                ],
+            }
+        }
+
+        const ffaOk = !hasFfa || ffa <= maxFfa
+        const mcOk = !hasMc || mc <= maxMc
+        const allPresent = hasFfa && hasMc
+        const pass = ffaOk && mcOk
+
+        return {
+            status: !pass
+                ? ('FAIL' as const)
+                : allPresent
+                  ? ('PASS' as const)
+                  : ('WAITING' as const),
+            details: [
+                hasFfa
+                    ? `%FFA ${ffa.toFixed(2)}% ${ffaOk ? '<=' : '>'} ${maxFfa.toFixed(2)}%`
+                    : `%FFA <= ${maxFfa.toFixed(2)}%`,
+                hasMc
+                    ? `%MC ${mc.toFixed(2)}% ${mcOk ? '<=' : '>'} ${maxMc.toFixed(2)}%`
+                    : `%MC <= ${maxMc.toFixed(2)}%`,
+            ],
+        }
+    }, [
+        activeCkSpec,
+        activeOilSpec,
+        ffaPctInput,
+        mcPctInput,
+        moisturePctInput,
+        stageInput,
+    ])
+
+    const isDrawerDirty = useMemo(() => {
+        if (!drawerOpen) {
+            return false
+        }
+        if (editingRow) {
+            const initFfa =
+                editingRow.ffaPct != null
+                    ? String(Number(editingRow.ffaPct))
+                    : ''
+            const initMc =
+                editingRow.mcPct != null ? String(Number(editingRow.mcPct)) : ''
+            const initMoist =
+                editingRow.moisturePct != null
+                    ? String(Number(editingRow.moisturePct))
+                    : ''
+            return (
+                ffaPctInput !== initFfa ||
+                mcPctInput !== initMc ||
+                moisturePctInput !== initMoist
+            )
+        }
+        return Boolean(
+            ffaPctInput.trim() || mcPctInput.trim() || moisturePctInput.trim(),
+        )
+    }, [drawerOpen, editingRow, ffaPctInput, mcPctInput, moisturePctInput])
+
     const lotOptions = useMemo<SelectOption[]>(() => {
         if (stageInput === 'POST_PRODUCTION') {
             return options.finishGoods.map((fg) => ({
@@ -727,6 +829,28 @@ export function InspectionsTab({
             <ErpDataTable
                 data={inspections}
                 columns={columns}
+                quickFilters={[
+                    {
+                        id: 'pass',
+                        label: 'PASS',
+                        predicate: (r) => r.result === 'PASS',
+                    },
+                    {
+                        id: 'fail',
+                        label: 'FAIL',
+                        predicate: (r) => r.result === 'FAIL',
+                    },
+                    {
+                        id: 'oil',
+                        label: 'Oil (FG/CL)',
+                        predicate: (r) => r.stage !== 'CRACKLING',
+                    },
+                    {
+                        id: 'crackling',
+                        label: 'Crackling',
+                        predicate: (r) => r.stage === 'CRACKLING',
+                    },
+                ]}
                 searchPlaceholder="Search lot, stage, spec, result, inspector..."
                 emptyLabel="No QA inspections recorded"
                 toolbarActions={
@@ -762,6 +886,7 @@ export function InspectionsTab({
                           : 'Record Inspection'
                 }
                 submitting={submitting}
+                isDirty={isDrawerDirty}
                 onClose={() => {
                     if (!submitting) setDrawerOpen(false)
                 }}
@@ -920,6 +1045,30 @@ export function InspectionsTab({
                             </FormItem>
                         </div>
                     )}
+
+                    {/* Real-Time Spec Evaluation Preview */}
+                    <div
+                        data-testid="qa-live-spec-preview"
+                        className="rounded-xl border border-gray-200 bg-gray-50/80 p-3 dark:border-gray-700 dark:bg-gray-800/70"
+                    >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-bold uppercase tracking-wide text-gray-600 dark:text-gray-300">
+                                Live Spec Preview
+                            </span>
+                            {specPreview.status === 'PASS' ? (
+                                <StatusPill status="PASS" />
+                            ) : specPreview.status === 'FAIL' ? (
+                                <StatusPill status="FAIL" />
+                            ) : (
+                                <StatusPill status="PENDING" code="รอระบุค่า" />
+                            )}
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs tabular-nums text-gray-600 dark:text-gray-300">
+                            {specPreview.details.map((line) => (
+                                <span key={line}>{line}</span>
+                            ))}
+                        </div>
+                    </div>
                 </Form>
             </CrudSlideDrawer>
         </div>

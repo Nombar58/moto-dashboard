@@ -6,8 +6,10 @@ import {
     fireEvent,
     waitFor,
     cleanup,
+    within,
 } from '@testing-library/react'
 import React from 'react'
+import type { ColumnDef } from '@tanstack/react-table'
 
 const pushMock = vi.fn()
 
@@ -22,6 +24,9 @@ import AuthProvider, {
     type ClientSession,
 } from '@/components/auth/AuthProvider'
 import WorkflowActionBanner from '@/components/erp/WorkflowActionBanner'
+import ErpDataTable from '@/components/erp/ErpDataTable'
+import CrudSlideDrawer from '@/components/erp/CrudSlideDrawer'
+import { InspectionsTab } from '@/app/(protected)/qa/_components/InspectionsTab'
 import PendingWorkBell from '@/components/template/PendingWorkBell'
 import CommandPalette from '@/components/template/CommandPalette'
 import { useUrlTabState, URL_TAB_CHANGE_EVENT } from '@/utils/hooks/useUrlTabState'
@@ -243,6 +248,176 @@ describe('Phase 2 Workflow UX Components', () => {
             expect(pushMock).toHaveBeenCalledWith(
                 '/traceability?q=CL-261216-01',
             )
+        })
+    })
+})
+
+describe('Phase 3 Table & Form Ergonomics', () => {
+    afterEach(() => {
+        cleanup()
+        vi.restoreAllMocks()
+    })
+
+    describe('ErpDataTable Quick Filters & Skeleton', () => {
+        interface SampleRow {
+            id: string
+            status: 'PASS' | 'FAIL'
+        }
+        const cols: ColumnDef<SampleRow, unknown>[] = [
+            { accessorKey: 'id', header: 'Lot' },
+            { accessorKey: 'status', header: 'Status' },
+        ]
+
+        it('filters rows with quick filter chips and resets back to all', () => {
+            render(
+                <ErpDataTable<SampleRow>
+                    data={[
+                        { id: 'LOT-1', status: 'PASS' },
+                        { id: 'LOT-2', status: 'FAIL' },
+                    ]}
+                    columns={cols}
+                    quickFilters={[
+                        {
+                            id: 'fail',
+                            label: 'Only Fail',
+                            predicate: (r) => r.status === 'FAIL',
+                        },
+                    ]}
+                />,
+            )
+
+            expect(screen.getByText('LOT-1')).toBeInTheDocument()
+            expect(screen.getByText('LOT-2')).toBeInTheDocument()
+
+            const filterGroup = screen.getByRole('group', {
+                name: 'Quick filters',
+            })
+            fireEvent.click(
+                within(filterGroup).getByRole('button', { name: /Only Fail/ }),
+            )
+
+            expect(screen.queryByText('LOT-1')).not.toBeInTheDocument()
+            expect(screen.getByText('LOT-2')).toBeInTheDocument()
+
+            fireEvent.click(
+                within(filterGroup).getByRole('button', { name: /ทั้งหมด/ }),
+            )
+            expect(screen.getByText('LOT-1')).toBeInTheDocument()
+        })
+
+        it('renders skeleton shimmer when loading and data is empty', () => {
+            render(<ErpDataTable data={[]} columns={cols} loading />)
+            expect(screen.getByTestId('erp-table-skeleton')).toBeInTheDocument()
+        })
+    })
+
+    describe('CrudSlideDrawer Shortcuts & Unsaved Guard', () => {
+        it('submits via Ctrl+Enter and guards closing when isDirty is true', () => {
+            const onSubmit = vi.fn()
+            const onClose = vi.fn()
+
+            render(
+                <CrudSlideDrawer
+                    open
+                    isDirty
+                    title="Edit Lot"
+                    submitLabel="Save Changes"
+                    onClose={onClose}
+                    onSubmit={onSubmit}
+                >
+                    <div>Body</div>
+                </CrudSlideDrawer>,
+            )
+
+            fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })
+            expect(onSubmit).toHaveBeenCalledTimes(1)
+
+            // Accessible name of submit button remains exact submitLabel
+            expect(
+                screen.getByRole('button', { name: 'Save Changes' }),
+            ).toBeInTheDocument()
+
+            // First Cancel reveals confirmation instead of immediate close
+            fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+            expect(onClose).not.toHaveBeenCalled()
+            expect(
+                screen.getByText(
+                    /มีการแก้ไขที่ยังไม่บันทึก ต้องการปิดหน้าต่างหรือไม่/,
+                ),
+            ).toBeInTheDocument()
+
+            // Stay keeps drawer open
+            fireEvent.click(screen.getByRole('button', { name: 'อยู่ต่อ' }))
+            expect(onClose).not.toHaveBeenCalled()
+
+            // Confirm discard closes
+            fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+            fireEvent.click(
+                screen.getByRole('button', { name: 'ปิดโดยไม่บันทึก' }),
+            )
+            expect(onClose).toHaveBeenCalledTimes(1)
+        })
+    })
+
+    describe('InspectionsTab Live Spec Preview', () => {
+        it('updates live QA spec status from PASS to FAIL in real time as metrics are entered', async () => {
+            render(
+                <InspectionsTab
+                    canWrite
+                    inspections={[]}
+                    options={{
+                        finishGoods: [
+                            {
+                                fgLotNo: 'FG-BT-261216-01',
+                                batchNo: 'BT-261216-01',
+                                oilKg: 700,
+                                endedAt: '2026-12-16T04:00:00.000Z',
+                            },
+                        ],
+                        consolidations: [],
+                        cracklingLots: [],
+                        specs: [
+                            {
+                                id: 1,
+                                specCode: 'FG-OIL',
+                                specVersion: 1,
+                                stage: 'POST_PRODUCTION',
+                                maxFfaPct: 5,
+                                maxMcPct: 2,
+                                maxMoisturePct: null,
+                                active: true,
+                            },
+                        ],
+                    }}
+                    pendingFinishGoods={[]}
+                    pendingConsolidations={[]}
+                    consolidationAverages={[]}
+                    pendingCracklingLots={[]}
+                    onDataChanged={vi.fn()}
+                    onActionMessage={vi.fn()}
+                    onPageError={vi.fn()}
+                    onOpenAuditDialog={vi.fn()}
+                    onCloseAuditDialog={vi.fn()}
+                    onSetAuditSubmitting={vi.fn()}
+                />,
+            )
+
+            fireEvent.click(screen.getByRole('button', { name: '+ Inspect' }))
+
+            const preview = await screen.findByTestId('qa-live-spec-preview')
+            expect(preview).toHaveTextContent('รอระบุค่า')
+
+            const ffaInput = screen.getByPlaceholderText('e.g. 0.42')
+            const mcInput = screen.getByPlaceholderText('e.g. 0.14')
+
+            fireEvent.change(ffaInput, { target: { value: '0.42' } })
+            fireEvent.change(mcInput, { target: { value: '0.14' } })
+            expect(preview).toHaveTextContent('PASS')
+            expect(preview).toHaveTextContent('%FFA 0.42% <= 5.00%')
+
+            fireEvent.change(ffaInput, { target: { value: '5.50' } })
+            expect(preview).toHaveTextContent('FAIL')
+            expect(preview).toHaveTextContent('%FFA 5.50% > 5.00%')
         })
     })
 })

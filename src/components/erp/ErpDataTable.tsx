@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, type ReactNode } from 'react'
+import { useState, useEffect, useMemo, type ReactNode } from 'react'
 import classNames from 'classnames'
 import {
     useReactTable,
@@ -23,12 +23,21 @@ import useIsMobileViewport from '@/utils/hooks/useIsMobileViewport'
 
 const { THead, TBody, Tr, Th, Td, Sorter } = Table
 
+export interface ErpQuickFilter<T> {
+    id: string
+    label: string
+    predicate: (row: T) => boolean
+}
+
 export interface ErpDataTableProps<T> {
     data: T[]
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     columns: ColumnDef<T, any>[]
     searchPlaceholder?: string
     toolbarActions?: ReactNode
+    quickFilters?: ErpQuickFilter<T>[]
+    loading?: boolean
+    stickyHeader?: boolean
     onRowClick?: (row: T) => void
     pageSize?: number
     emptyLabel?: string
@@ -36,13 +45,17 @@ export interface ErpDataTableProps<T> {
 }
 
 /**
- * Dense ERP data table wrapping @tanstack/react-table with Ecme Table, search, sorting, and pagination.
+ * Dense ERP data table wrapping @tanstack/react-table with Ecme Table, search, sorting,
+ * quick filter chips, sticky headers, skeleton loading, and pagination.
  */
 export function ErpDataTable<T>({
     data,
     columns,
     searchPlaceholder = 'Search...',
     toolbarActions,
+    quickFilters,
+    loading = false,
+    stickyHeader = true,
     onRowClick,
     pageSize = 20,
     emptyLabel = 'No records',
@@ -56,10 +69,22 @@ export function ErpDataTable<T>({
 
     const [sorting, setSorting] = useState<SortingState>([])
     const [globalFilter, setGlobalFilter] = useState('')
+    const [activeQuickFilterId, setActiveQuickFilterId] =
+        useState<string>('all')
     const [pageIndex, setPageIndex] = useState(0)
 
+    const quickFilteredData = useMemo(() => {
+        if (!quickFilters?.length || activeQuickFilterId === 'all') {
+            return data
+        }
+        const matched = quickFilters.find(
+            (filter) => filter.id === activeQuickFilterId,
+        )
+        return matched ? data.filter(matched.predicate) : data
+    }, [data, quickFilters, activeQuickFilterId])
+
     const table = useReactTable({
-        data,
+        data: quickFilteredData,
         columns,
         state: {
             sorting,
@@ -167,12 +192,88 @@ export function ErpDataTable<T>({
                 )}
             </div>
 
+            {quickFilters && quickFilters.length > 0 && (
+                <div
+                    role="group"
+                    aria-label="Quick filters"
+                    className="no-print flex flex-wrap items-center gap-1.5 border-b border-gray-200 bg-gray-50/70 px-3 py-2 dark:border-gray-700 dark:bg-gray-900/40"
+                >
+                    <button
+                        type="button"
+                        aria-pressed={activeQuickFilterId === 'all'}
+                        onClick={() => {
+                            setActiveQuickFilterId('all')
+                            setPageIndex(0)
+                        }}
+                        className={classNames(
+                            'inline-flex min-h-7 cursor-pointer touch-manipulation items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors',
+                            activeQuickFilterId === 'all'
+                                ? 'border-primary/30 bg-primary-subtle text-primary'
+                                : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:text-gray-100',
+                        )}
+                    >
+                        <span>ทั้งหมด</span>
+                        <span className="font-mono text-[11px] tabular-nums opacity-80">
+                            {data.length}
+                        </span>
+                    </button>
+                    {quickFilters.map((filter) => {
+                        const isActive = activeQuickFilterId === filter.id
+                        const matchCount = data.filter(filter.predicate).length
+                        return (
+                            <button
+                                key={filter.id}
+                                type="button"
+                                aria-pressed={isActive}
+                                onClick={() => {
+                                    setActiveQuickFilterId(filter.id)
+                                    setPageIndex(0)
+                                }}
+                                className={classNames(
+                                    'inline-flex min-h-7 cursor-pointer touch-manipulation items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors',
+                                    isActive
+                                        ? 'border-primary/30 bg-primary-subtle text-primary'
+                                        : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:text-gray-100',
+                                )}
+                            >
+                                <span>{filter.label}</span>
+                                <span className="font-mono text-[11px] tabular-nums opacity-80">
+                                    {matchCount}
+                                </span>
+                            </button>
+                        )
+                    })}
+                </div>
+            )}
+
             {showMobileCards ? (
                 <div
                     data-testid="erp-mobile-cards"
                     className="space-y-2.5 p-3"
                 >
-                    {rows.length === 0 ? (
+                    {loading && data.length === 0 ? (
+                        <div
+                            data-testid="erp-table-skeleton"
+                            aria-busy="true"
+                            className="space-y-2.5"
+                        >
+                            {[0, 1, 2].map((idx) => (
+                                <div
+                                    key={idx}
+                                    className="animate-pulse rounded-xl border border-gray-200 bg-white p-3.5 dark:border-gray-700 dark:bg-gray-800/70"
+                                >
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div className="h-4 w-36 rounded bg-gray-200 dark:bg-gray-700" />
+                                        <div className="h-5 w-16 rounded-full bg-gray-200 dark:bg-gray-700" />
+                                    </div>
+                                    <div className="mt-3 grid grid-cols-2 gap-2 border-t border-gray-100 pt-2.5 dark:border-gray-700/80">
+                                        <div className="h-3.5 w-24 rounded bg-gray-100 dark:bg-gray-700/70" />
+                                        <div className="h-3.5 w-20 rounded bg-gray-100 dark:bg-gray-700/70" />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    ) : rows.length === 0 ? (
                         <div className="py-8 text-center text-sm text-gray-400">
                             {emptyLabel}
                         </div>
@@ -288,79 +389,114 @@ export function ErpDataTable<T>({
                     )}
                 </div>
             ) : (
-                <Table compact hoverable>
-                    <THead>
-                        {table.getHeaderGroups().map((headerGroup) => (
-                            <Tr key={headerGroup.id}>
-                                {headerGroup.headers.map((header) => {
-                                    const canSort = header.column.getCanSort()
-                                    const sortDir = header.column.getIsSorted()
-                                    return (
-                                        <Th key={header.id}>
-                                            {header.isPlaceholder ? null : canSort ? (
-                                                <button
-                                                    type="button"
-                                                    className="inline-flex cursor-pointer items-center gap-1 font-semibold uppercase tracking-wider"
-                                                    onClick={header.column.getToggleSortingHandler()}
-                                                >
-                                                    {flexRender(
+                <div
+                    className={
+                        stickyHeader
+                            ? 'w-full min-w-0 max-h-[68vh] overflow-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]'
+                            : 'w-full min-w-0'
+                    }
+                >
+                    <Table compact hoverable overflow={!stickyHeader}>
+                        <THead
+                            className={
+                                stickyHeader
+                                    ? 'sticky top-0 z-10 bg-gray-50/95 backdrop-blur-xs dark:bg-gray-900/95'
+                                    : undefined
+                            }
+                        >
+                            {table.getHeaderGroups().map((headerGroup) => (
+                                <Tr key={headerGroup.id}>
+                                    {headerGroup.headers.map((header) => {
+                                        const canSort = header.column.getCanSort()
+                                        const sortDir = header.column.getIsSorted()
+                                        return (
+                                            <Th key={header.id}>
+                                                {header.isPlaceholder ? null : canSort ? (
+                                                    <button
+                                                        type="button"
+                                                        className="inline-flex cursor-pointer items-center gap-1 font-semibold uppercase tracking-wider"
+                                                        onClick={header.column.getToggleSortingHandler()}
+                                                    >
+                                                        {flexRender(
+                                                            header.column
+                                                                .columnDef
+                                                                .header,
+                                                            header.getContext(),
+                                                        )}
+                                                        <Sorter sort={sortDir} />
+                                                    </button>
+                                                ) : (
+                                                    flexRender(
                                                         header.column.columnDef
                                                             .header,
                                                         header.getContext(),
-                                                    )}
-                                                    <Sorter sort={sortDir} />
-                                                </button>
-                                            ) : (
-                                                flexRender(
-                                                    header.column.columnDef
-                                                        .header,
-                                                    header.getContext(),
-                                                )
-                                            )}
-                                        </Th>
-                                    )
-                                })}
-                            </Tr>
-                        ))}
-                    </THead>
-                    <TBody>
-                        {rows.length === 0 ? (
-                            <Tr>
-                                <Td
-                                    colSpan={columns.length}
-                                    className="py-8 text-center text-sm text-gray-400"
-                                >
-                                    {emptyLabel}
-                                </Td>
-                            </Tr>
-                        ) : (
-                            rows.map((row) => (
-                                <Tr
-                                    key={row.id}
-                                    className={
-                                        onRowClick
-                                            ? 'cursor-pointer'
-                                            : undefined
-                                    }
-                                    onClick={
-                                        onRowClick
-                                            ? () => onRowClick(row.original)
-                                            : undefined
-                                    }
-                                >
-                                    {row.getVisibleCells().map((cell) => (
-                                        <Td key={cell.id}>
-                                            {flexRender(
-                                                cell.column.columnDef.cell,
-                                                cell.getContext(),
-                                            )}
-                                        </Td>
-                                    ))}
+                                                    )
+                                                )}
+                                            </Th>
+                                        )
+                                    })}
                                 </Tr>
-                            ))
-                        )}
-                    </TBody>
-                </Table>
+                            ))}
+                        </THead>
+                        <TBody>
+                            {loading && data.length === 0 ? (
+                                <Tr data-testid="erp-table-skeleton">
+                                    <Td
+                                        colSpan={Math.max(columns.length, 1)}
+                                        className="p-4"
+                                    >
+                                        <div
+                                            aria-busy="true"
+                                            className="space-y-2.5"
+                                        >
+                                            {[0, 1, 2, 3].map((idx) => (
+                                                <div
+                                                    key={idx}
+                                                    className="h-7 w-full animate-pulse rounded-md bg-gray-100 dark:bg-gray-700/60"
+                                                />
+                                            ))}
+                                        </div>
+                                    </Td>
+                                </Tr>
+                            ) : rows.length === 0 ? (
+                                <Tr>
+                                    <Td
+                                        colSpan={columns.length}
+                                        className="py-8 text-center text-sm text-gray-400"
+                                    >
+                                        {emptyLabel}
+                                    </Td>
+                                </Tr>
+                            ) : (
+                                rows.map((row) => (
+                                    <Tr
+                                        key={row.id}
+                                        className={
+                                            onRowClick
+                                                ? 'cursor-pointer'
+                                                : undefined
+                                        }
+                                        onClick={
+                                            onRowClick
+                                                ? () =>
+                                                      onRowClick(row.original)
+                                                : undefined
+                                        }
+                                    >
+                                        {row.getVisibleCells().map((cell) => (
+                                            <Td key={cell.id}>
+                                                {flexRender(
+                                                    cell.column.columnDef.cell,
+                                                    cell.getContext(),
+                                                )}
+                                            </Td>
+                                        ))}
+                                    </Tr>
+                                ))
+                            )}
+                        </TBody>
+                    </Table>
+                </div>
             )}
 
             {filteredTotal > pageSize && (

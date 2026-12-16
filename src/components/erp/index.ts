@@ -13,7 +13,11 @@ export {
     type KpiMetricCardProps,
     type KpiTone,
 } from './KpiMetricCard'
-export { ErpDataTable, type ErpDataTableProps } from './ErpDataTable'
+export {
+    ErpDataTable,
+    type ErpDataTableProps,
+    type ErpQuickFilter,
+} from './ErpDataTable'
 export {
     CrudSlideDrawer,
     type CrudSlideDrawerProps,

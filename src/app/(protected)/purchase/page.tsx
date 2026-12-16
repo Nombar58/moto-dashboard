@@ -30,6 +30,7 @@ import {
     IconActionButton,
     KpiMetricCard,
     StatusPill,
+    type ErpQuickFilter,
     type StatusPillType,
 } from '@/components/erp'
 import SessionContext from '@/components/auth/AuthProvider/SessionContext'
@@ -1599,6 +1600,38 @@ export default function PurchasePage() {
                             <ErpDataTable
                                 data={salesOrders}
                                 columns={salesOrderColumns}
+                                loading={loading}
+                                quickFilters={
+                                    [
+                                        {
+                                            id: 'open',
+                                            label: 'Open / Partial',
+                                            predicate: (so) =>
+                                                so.status === 'OPEN' ||
+                                                so.status === 'PARTIAL',
+                                        },
+                                        {
+                                            id: 'completed',
+                                            label: 'Delivered / Closed',
+                                            predicate: (so) =>
+                                                so.status === 'DELIVERED' ||
+                                                so.status === 'CLOSED',
+                                        },
+                                        {
+                                            id: 'urgent',
+                                            label: 'Overdue / ≤3d',
+                                            predicate: (so) =>
+                                                (so.status === 'OPEN' ||
+                                                    so.status === 'PARTIAL') &&
+                                                Boolean(so.targetDeliveryDate) &&
+                                                new Date(
+                                                    so.targetDeliveryDate as string,
+                                                ).getTime() <=
+                                                    Date.now() +
+                                                        3 * 24 * 60 * 60 * 1000,
+                                        },
+                                    ] satisfies ErpQuickFilter<SalesOrderRow>[]
+                                }
                                 searchPlaceholder="Search SO-, PO-, CUS-..."
                                 emptyLabel={
                                     loading

@@ -520,6 +520,23 @@ export function BatchesTab({
             <ErpDataTable
                 data={batches}
                 columns={columns}
+                quickFilters={[
+                    {
+                        id: 'pending-fg',
+                        label: 'รอผลผลิต (No FG)',
+                        predicate: (b) => !b.finishGood,
+                    },
+                    {
+                        id: 'has-fg',
+                        label: 'บันทึก FG แล้ว',
+                        predicate: (b) => Boolean(b.finishGood),
+                    },
+                    {
+                        id: 'bomb',
+                        label: 'BOMB',
+                        predicate: (b) => b.batchType === 'BOMB',
+                    },
+                ]}
                 searchPlaceholder="Search batchNo, RQ, RM SKU, tank, ref..."
                 emptyLabel="No production batches found"
                 toolbarActions={

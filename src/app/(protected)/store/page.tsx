@@ -1862,6 +1862,7 @@ export default function StorePage() {
                             <ErpDataTable
                                 data={filteredColdLots}
                                 columns={coldLotColumns}
+                                loading={loading}
                                 searchPlaceholder="Search FIFO lot queue or cabinet..."
                                 emptyLabel={
                                     loading
@@ -1967,6 +1968,19 @@ export default function StorePage() {
                                 <ErpDataTable
                                     data={requisitions}
                                     columns={requisitionColumns}
+                                    loading={loading}
+                                    quickFilters={[
+                                        {
+                                            id: 'pending',
+                                            label: 'รอจ่าย (Pending)',
+                                            predicate: (r) => r.pendingKg > 0,
+                                        },
+                                        {
+                                            id: 'done',
+                                            label: 'จ่ายครบแล้ว',
+                                            predicate: (r) => r.pendingKg <= 0,
+                                        },
+                                    ]}
                                     searchPlaceholder="Search RQ number, RM SKU, batch..."
                                     emptyLabel={
                                         loading
