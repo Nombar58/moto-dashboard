@@ -687,7 +687,7 @@ export function DailyPlanningCalendar({
                     {WEEKDAY_LABELS.map((dayName) => (
                         <div
                             key={dayName}
-                            className="text-center text-xs font-semibold text-gray-500"
+                            className="text-center text-xs font-semibold text-gray-500 dark:text-gray-400"
                         >
                             {dayName}
                         </div>

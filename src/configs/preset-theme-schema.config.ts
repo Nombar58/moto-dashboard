@@ -19,8 +19,8 @@ const defaultTheme: ThemeVariables = {
         primary: '#38BDF8',
         primaryDeep: '#0284C7',
         primaryMild: '#7DD3FC',
-        primarySubtle: '#38BDF81F',
-        neutral: '#0F172A',
+        primarySubtle: 'rgba(56, 189, 248, 0.14)',
+        neutral: '#090D16',
     },
 }
 

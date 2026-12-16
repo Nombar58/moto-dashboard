@@ -144,7 +144,7 @@ const ZenithSidebarNav = ({
                                                             className={classNames(
                                                                 'flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-[18px] transition-colors',
                                                                 active
-                                                                    ? 'bg-gray-200/75 text-gray-950 dark:bg-gray-800 dark:text-white'
+                                                                    ? 'bg-gray-200/75 text-gray-950 dark:bg-gray-700/80 dark:text-white'
                                                                     : 'text-gray-600 hover:bg-gray-200/45 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800/60 dark:hover:text-gray-100',
                                                             )}
                                                         >
@@ -199,7 +199,7 @@ const ZenithSidebarNav = ({
                                                     className={classNames(
                                                         'flex h-9 w-9 items-center justify-center rounded-lg text-[18px] transition-colors',
                                                         active
-                                                            ? 'bg-gray-200/75 text-gray-950 dark:bg-gray-800 dark:text-white'
+                                                            ? 'bg-gray-200/75 text-gray-950 dark:bg-gray-700/80 dark:text-white'
                                                             : 'text-gray-600 hover:bg-gray-200/45 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800/60 dark:hover:text-gray-100',
                                                     )}
                                                 >
@@ -293,7 +293,7 @@ const ZenithSidebarNav = ({
                                                         className={classNames(
                                                             'flex h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 text-[13px] transition-colors',
                                                             childActive
-                                                                ? 'bg-gray-200/75 font-semibold text-gray-950 dark:bg-gray-800 dark:text-white'
+                                                                ? 'bg-gray-200/75 font-semibold text-gray-950 dark:bg-gray-700/80 dark:text-white'
                                                                 : 'font-medium text-gray-600 hover:bg-gray-200/45 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800/60 dark:hover:text-gray-100',
                                                         )}
                                                     >
@@ -353,7 +353,7 @@ const ZenithSidebarNav = ({
                                                                                 className={classNames(
                                                                                     'flex h-8 items-center rounded-lg px-2.5 text-[12.5px] transition-colors',
                                                                                     subActive
-                                                                                        ? 'bg-gray-200/75 font-semibold text-gray-950 dark:bg-gray-800 dark:text-white'
+                                                                                        ? 'bg-gray-200/75 font-semibold text-gray-950 dark:bg-gray-700/80 dark:text-white'
                                                                                         : 'font-medium text-gray-600 hover:bg-gray-200/45 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800/60 dark:hover:text-gray-100',
                                                                                 )}
                                                                             >
@@ -394,7 +394,7 @@ const ZenithSidebarNav = ({
                                                     className={classNames(
                                                         'flex h-9 items-center justify-between gap-2 rounded-lg px-2.5 text-[13px] transition-colors',
                                                         active
-                                                            ? 'bg-gray-200/75 font-semibold text-gray-950 dark:bg-gray-800 dark:text-white'
+                                                            ? 'bg-gray-200/75 font-semibold text-gray-950 dark:bg-gray-700/80 dark:text-white'
                                                             : 'font-medium text-gray-600 hover:bg-gray-200/45 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800/60 dark:hover:text-gray-100',
                                                     )}
                                                 >
@@ -414,7 +414,7 @@ const ZenithSidebarNav = ({
                                                     {badgeCount > 0 && (
                                                         <span
                                                             data-testid={`nav-badge-${item.key}`}
-                                                            className="shrink-0 rounded-full bg-gray-200/90 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                                                            className="shrink-0 rounded-full bg-gray-200/90 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-gray-700 dark:bg-gray-700/90 dark:text-gray-200"
                                                         >
                                                             {badgeCount}
                                                         </span>
