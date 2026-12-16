@@ -137,7 +137,7 @@ const SideNav = ({ background = true, className, contentClass, mode }: SideNavPr
                 }
                 aria-pressed={sideNavCollapse}
                 onClick={() => setSideNavCollapse(!sideNavCollapse)}
-                className="absolute -right-3 top-[52px] z-30 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 shadow-xs transition-colors hover:border-gray-300 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400 dark:hover:border-gray-600 dark:hover:text-gray-100"
+                className="absolute -right-3 top-[72px] z-30 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 shadow-xs transition-colors hover:border-gray-300 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400 dark:hover:border-gray-600 dark:hover:text-gray-100"
             >
                 {sideNavCollapse ? (
                     <PiCaretRightBold aria-hidden="true" className="text-xs" />
