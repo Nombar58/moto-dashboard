@@ -54,6 +54,14 @@ const config: Config = {
 				'"Courier New"',
 				'monospace',
 			],
+			print: [
+				'"Angsana New"',
+				'"AngsanaUPC"',
+				'"TH Sarabun New"',
+				'"Cordia New"',
+				'"Times New Roman"',
+				'serif',
+			],
 		},
 		screens: {
 			xs: '576px',

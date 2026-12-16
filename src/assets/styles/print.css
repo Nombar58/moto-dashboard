@@ -3,13 +3,47 @@
 	margin: 12mm;
 }
 
+.print-doc-font,
+.print-doc-font h1,
+.print-doc-font h2,
+.print-doc-font h3,
+.print-doc-font h4,
+.print-doc-font h5,
+.print-doc-font h6,
+.print-doc-font .heading-text,
+.print-doc-font .font-mono,
+.print-doc-font code,
+.print-doc-font pre,
+.print-doc-font table,
+.print-doc-font th,
+.print-doc-font td,
+.print-doc-font dt,
+.print-doc-font dd,
+.print-doc-font p,
+.print-doc-font span,
+.print-doc-font div {
+	font-family: var(--font-print) !important;
+}
+
+.print-doc-font .no-print,
+.print-doc-font .no-print * {
+	font-family: var(--font-body) !important;
+}
+
 @media print {
 	html,
 	body {
 		background: #ffffff !important;
 		color: #191b23 !important;
+		font-family: var(--font-print) !important;
 		-webkit-print-color-adjust: exact;
 		print-color-adjust: exact;
+	}
+
+	body *,
+	.print-a4-frame,
+	.print-a4-frame * {
+		font-family: var(--font-print) !important;
 	}
 
 	.side-nav,

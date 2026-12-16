@@ -32,7 +32,7 @@ export function PrintA4Frame({
     return (
         <div
             className={classNames(
-                'print-a4-frame mx-auto w-full max-w-[210mm] rounded-xl border border-gray-200 bg-white p-4 text-gray-900 sm:p-6 print:border-0 print:p-0',
+                'print-a4-frame print-doc-font font-print mx-auto w-full max-w-[210mm] rounded-xl border border-gray-200 bg-white p-4 text-gray-900 sm:p-6 print:border-0 print:p-0',
                 className,
             )}
         >
@@ -45,7 +45,7 @@ export function PrintA4Frame({
                         className="h-10 w-10 shrink-0 rounded bg-white object-contain"
                     />
                     <div>
-                        <h3 className="font-mono text-lg font-bold tracking-tight text-gray-900">
+                        <h3 className="text-xl font-bold tracking-tight text-gray-900">
                             {docTitle}
                         </h3>
                         {subtitle && (

@@ -31,6 +31,7 @@
 		--font-display: var(--font-mulish), 'Mulish', sans-serif;
 		--font-body: var(--font-noto-sans-thai), var(--font-mulish), 'Noto Sans Thai', 'Mulish', sans-serif;
 		--font-mono: var(--font-source-code-pro), 'Source Code Pro', monospace;
+		--font-print: 'Angsana New', 'AngsanaUPC', 'TH Sarabun New', 'Cordia New', 'Times New Roman', serif;
 	}
 
 	.dark {

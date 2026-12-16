@@ -32,7 +32,7 @@ export interface FormalA4DocumentSheetProps {
 
 /**
  * Unified formal A4 document wrapper matching MOTO FOODS CO.,LTD. letterhead (COA template).
- * Keeps screen toolbar non-printable and renders crisp black-on-white serif A4 output.
+ * Keeps screen toolbar non-printable and renders crisp black-on-white Angsana New A4 output.
  */
 export function FormalA4DocumentSheet({
     previewTitle,
@@ -81,7 +81,7 @@ export function FormalA4DocumentSheet({
             </div>
 
             {/* A4 Printable Formal Letterhead Sheet */}
-            <div className="print-a4-frame mx-auto w-full max-w-[210mm] rounded-xl border border-gray-200 bg-white px-5 py-6 font-serif text-black sm:px-14 sm:py-10 print:rounded-none print:border-0 print:px-10 print:py-4">
+            <div className="print-a4-frame print-doc-font font-print mx-auto w-full max-w-[210mm] rounded-xl border border-gray-200 bg-white px-5 py-6 text-black sm:px-14 sm:py-10 print:rounded-none print:border-0 print:px-10 print:py-4">
                 <header className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-6 print:flex-row print:items-center print:gap-6">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -89,8 +89,8 @@ export function FormalA4DocumentSheet({
                         alt={company.name}
                         className="h-20 w-20 shrink-0 bg-white object-contain"
                     />
-                    <div className="text-[13px] leading-snug text-black">
-                        <div className="text-sm font-bold tracking-wide">
+                    <div className="text-[16px] leading-snug text-black">
+                        <div className="text-[18px] font-bold tracking-wide">
                             {company.name}
                         </div>
                         <div className="mt-0.5">{company.address}</div>
@@ -98,10 +98,10 @@ export function FormalA4DocumentSheet({
                     </div>
                 </header>
 
-                <div className="mt-6 text-center text-[15px] font-bold tracking-wide">
+                <div className="mt-6 text-center text-[20px] font-bold tracking-wide">
                     {docTitle}
                 </div>
-                <div className="mt-2 text-right text-[13px] font-bold">
+                <div className="mt-2 text-right text-[16px] font-bold">
                     No. {docNo}
                 </div>
 

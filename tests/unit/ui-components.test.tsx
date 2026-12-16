@@ -16,6 +16,7 @@ import {
     AuditReasonDialog,
     GlobalTraceSearch,
     PrintA4Frame,
+    FormalA4DocumentSheet,
 } from '@/components/erp'
 
 const pushMock = vi.fn()
@@ -295,7 +296,7 @@ describe('ERP Icon-First Component Kit', () => {
     })
 
     describe('PrintA4Frame', () => {
-        it('renders document title and printable children inside A4 frame', () => {
+        it('renders document title and printable children inside A4 frame with Angsana New print font classes', () => {
             const { container } = render(
                 <PrintA4Frame docTitle="COA-261213-01">
                     <div>Certificate Body</div>
@@ -304,7 +305,31 @@ describe('ERP Icon-First Component Kit', () => {
 
             expect(screen.getByText('COA-261213-01')).toBeInTheDocument()
             expect(screen.getByText('Certificate Body')).toBeInTheDocument()
-            expect(container.querySelector('.print-a4-frame')).not.toBeNull()
+            const frame = container.querySelector('.print-a4-frame')
+            expect(frame).not.toBeNull()
+            expect(frame).toHaveClass('print-doc-font', 'font-print')
+        })
+    })
+
+    describe('FormalA4DocumentSheet', () => {
+        it('applies print-doc-font and font-print to A4 sheet while keeping non-printable toolbar separate', () => {
+            const { container } = render(
+                <FormalA4DocumentSheet
+                    previewTitle="SO Print Preview · SO-261216-01"
+                    docTitle="SALES ORDER CONFIRMATION (SO)"
+                    docNo="SO-261216-01"
+                    onClose={() => undefined}
+                >
+                    <div>Document Body</div>
+                </FormalA4DocumentSheet>,
+            )
+
+            const sheet = container.querySelector('.print-a4-frame')
+            const toolbar = container.querySelector('.no-print')
+            expect(sheet).not.toBeNull()
+            expect(sheet).toHaveClass('print-doc-font', 'font-print')
+            expect(toolbar).not.toBeNull()
+            expect(sheet?.contains(toolbar)).toBe(false)
         })
     })
 })

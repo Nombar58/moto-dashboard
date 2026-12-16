@@ -45,7 +45,7 @@ export function CoaPrintModal({ coa, onClose }: CoaPrintModalProps) {
                 onClose={onClose}
             >
                 {/* Metadata Key-Value Section */}
-                <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-1 text-[13px] leading-relaxed sm:grid-cols-[215px_1fr] print:grid-cols-[215px_1fr]">
+                <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-1 text-[16px] leading-relaxed sm:grid-cols-[235px_1fr] print:grid-cols-[235px_1fr]">
                     <dt className="text-gray-900">Customer name :</dt>
                     <dd className="font-normal text-black">
                         {coa.customer.name}
@@ -87,12 +87,12 @@ export function CoaPrintModal({ coa, onClose }: CoaPrintModalProps) {
 
                 {/* Analytical Results Table */}
                 <div className="mt-6">
-                    <h4 className="mb-2 text-[13px] font-bold underline underline-offset-2">
+                    <h4 className="mb-2 text-[16px] font-bold underline underline-offset-2">
                         Analytical results
                     </h4>
 
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[460px] border-collapse border border-black text-[13px] print:min-w-0">
+                        <table className="w-full min-w-[460px] border-collapse border border-black text-[16px] print:min-w-0">
                             <thead>
                                 <tr>
                                     <th className="border border-black px-3 py-1.5 text-center font-normal">
@@ -132,7 +132,7 @@ export function CoaPrintModal({ coa, onClose }: CoaPrintModalProps) {
                 </div>
 
                 {/* Conclusion & Standards Note */}
-                <div className="mt-4 space-y-1 text-[13px] leading-relaxed">
+                <div className="mt-4 space-y-1 text-[16px] leading-relaxed">
                     <p>
                         <strong className="font-bold">Conclusion :</strong>{' '}
                         {conclusionText}
@@ -142,7 +142,7 @@ export function CoaPrintModal({ coa, onClose }: CoaPrintModalProps) {
 
                 {/* Approved By Signature Block (Bottom Right) */}
                 <div className="mt-10 flex justify-end">
-                    <div className="w-60 text-center text-[13px] leading-snug">
+                    <div className="w-60 text-center text-[16px] leading-snug">
                         <div className="font-bold">Approved By</div>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img

@@ -44,7 +44,7 @@ export function DeliveryNotePrintModal({
                 onClose={onClose}
             >
                 {/* Metadata Key-Value Section */}
-                <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-1 text-[13px] leading-relaxed sm:grid-cols-[215px_1fr] print:grid-cols-[215px_1fr]">
+                <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-1 text-[16px] leading-relaxed sm:grid-cols-[235px_1fr] print:grid-cols-[235px_1fr]">
                     <dt className="text-gray-900">Customer name :</dt>
                     <dd className="text-black">
                         {delivery.customer?.name ?? delivery.customerCode}
@@ -106,12 +106,12 @@ export function DeliveryNotePrintModal({
 
                 {/* Delivery Items Table */}
                 <div className="mt-6">
-                    <h4 className="mb-2 text-[13px] font-bold underline underline-offset-2">
+                    <h4 className="mb-2 text-[16px] font-bold underline underline-offset-2">
                         Delivery items
                     </h4>
 
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[540px] border-collapse border border-black text-[13px] print:min-w-0">
+                        <table className="w-full min-w-[540px] border-collapse border border-black text-[16px] print:min-w-0">
                             <thead>
                                 <tr>
                                     <th className="border border-black px-3 py-1.5 text-center font-normal">
@@ -166,7 +166,7 @@ export function DeliveryNotePrintModal({
                                                     '—'
                                                 )}
                                             </td>
-                                            <td className="border border-black px-3 py-1.5 text-[12px] tabular-nums">
+                                            <td className="border border-black px-3 py-1.5 text-[14px] tabular-nums">
                                                 {pkg ? (
                                                     <div>
                                                         <div>
@@ -225,7 +225,7 @@ export function DeliveryNotePrintModal({
                 </div>
 
                 {/* 2-Column Signature Block (No Driver / Carrier) */}
-                <div className="mt-10 grid grid-cols-1 gap-10 px-2 pt-12 text-center text-[13px] sm:grid-cols-2 sm:gap-16 sm:px-8 sm:pt-16 print:grid-cols-2 print:gap-16 print:px-8 print:pt-16">
+                <div className="mt-10 grid grid-cols-1 gap-10 px-2 pt-12 text-center text-[16px] sm:grid-cols-2 sm:gap-16 sm:px-8 sm:pt-16 print:grid-cols-2 print:gap-16 print:px-8 print:pt-16">
                     <div>
                         <div className="h-12" />
                         <div className="border-t border-black pt-2">

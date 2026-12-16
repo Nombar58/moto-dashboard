@@ -102,7 +102,7 @@ export function ReceivingSlipPrintModal({
                 onClose={onClose}
             >
                 {/* Metadata Key-Value Block */}
-                <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-1 text-[13px] leading-relaxed sm:grid-cols-[215px_1fr] print:grid-cols-[215px_1fr]">
+                <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-1 text-[16px] leading-relaxed sm:grid-cols-[245px_1fr] print:grid-cols-[245px_1fr]">
                     <dt className="text-gray-900">
                         วันที่รับวัตถุดิบ (Received Date) :
                     </dt>
@@ -159,12 +159,12 @@ export function ReceivingSlipPrintModal({
 
                 {/* RM Lots Table under this RCV (Strictly NO monetary totals) */}
                 <div className="mt-6">
-                    <h4 className="mb-2 text-[13px] font-bold underline underline-offset-2">
+                    <h4 className="mb-2 text-[16px] font-bold underline underline-offset-2">
                         รายการวัตถุดิบ (RM Lots)
                     </h4>
 
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[600px] border-collapse border border-black text-[13px] print:min-w-0">
+                        <table className="w-full min-w-[600px] border-collapse border border-black text-[16px] print:min-w-0">
                             <thead>
                                 <tr>
                                     <th className="border border-black px-2.5 py-1.5 text-center font-normal">
@@ -210,7 +210,7 @@ export function ReceivingSlipPrintModal({
                                             <td className="border border-black px-2.5 py-1.5 font-semibold">
                                                 <div>{lot.lotNo}</div>
                                                 {lot.note && (
-                                                    <div className="text-[11px] font-normal text-gray-700">
+                                                    <div className="text-[14px] font-normal text-gray-700">
                                                         {lot.note}
                                                     </div>
                                                 )}
@@ -219,11 +219,11 @@ export function ReceivingSlipPrintModal({
                                                 <div className="font-semibold">
                                                     {lot.rawMaterialSku}
                                                 </div>
-                                                <div className="text-[11px]">
+                                                <div className="text-[14px]">
                                                     {lot.rawMaterial?.name ?? ''}
                                                 </div>
                                             </td>
-                                            <td className="border border-black px-2.5 py-1.5 text-[12px] tabular-nums">
+                                            <td className="border border-black px-2.5 py-1.5 text-[14px] tabular-nums">
                                                 {lot.suppliers.map((s) => (
                                                     <div key={s.id}>
                                                         {s.supplierCode}:{' '}
@@ -238,7 +238,7 @@ export function ReceivingSlipPrintModal({
                                             <td className="border border-black px-2.5 py-1.5 text-right font-semibold tabular-nums">
                                                 {formatKg(lot.netKg)}
                                             </td>
-                                            <td className="border border-black px-2.5 py-1.5 text-[12px] tabular-nums">
+                                            <td className="border border-black px-2.5 py-1.5 text-[14px] tabular-nums">
                                                 {cabinetsLabel}
                                             </td>
                                         </tr>
@@ -260,7 +260,7 @@ export function ReceivingSlipPrintModal({
                                     <td className="border border-black px-2.5 py-1.5 text-right tabular-nums">
                                         {formatKg(selected.totalNetKg)} kg
                                     </td>
-                                    <td className="border border-black px-2.5 py-1.5 text-right text-[12px] tabular-nums">
+                                    <td className="border border-black px-2.5 py-1.5 text-right text-[14px] tabular-nums">
                                         คงเหลือ{' '}
                                         {formatKg(selected.totalRemainingKg)} kg
                                     </td>
@@ -273,11 +273,11 @@ export function ReceivingSlipPrintModal({
                 {/* Cold Storage Put-Away Detail */}
                 {putAwayRows.length > 0 && (
                     <div className="mt-5">
-                        <h4 className="mb-2 text-[13px] font-bold underline underline-offset-2">
+                        <h4 className="mb-2 text-[16px] font-bold underline underline-offset-2">
                             รายการจัดเก็บเข้าห้องเย็น (Cold Put-Aways)
                         </h4>
                         <div className="overflow-x-auto">
-                            <table className="w-full min-w-[500px] border-collapse border border-black text-[13px] print:min-w-0">
+                            <table className="w-full min-w-[500px] border-collapse border border-black text-[16px] print:min-w-0">
                                 <thead>
                                     <tr>
                                         <th className="border border-black px-2.5 py-1.5 text-left font-normal">
@@ -324,7 +324,7 @@ export function ReceivingSlipPrintModal({
                 )}
 
                 {/* Signature Block (No Driver / Sender, No Footer) */}
-                <div className="mt-10 grid grid-cols-1 gap-10 px-2 pt-12 text-center text-[13px] sm:grid-cols-2 sm:gap-16 sm:px-8 sm:pt-16 print:grid-cols-2 print:gap-16 print:px-8 print:pt-16">
+                <div className="mt-10 grid grid-cols-1 gap-10 px-2 pt-12 text-center text-[16px] sm:grid-cols-2 sm:gap-16 sm:px-8 sm:pt-16 print:grid-cols-2 print:gap-16 print:px-8 print:pt-16">
                     <div>
                         <div className="h-12" />
                         <div className="border-t border-black pt-2">
