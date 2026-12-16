@@ -33,3 +33,8 @@ export {
     type FormalA4DocumentSheetProps,
     type CompanyLetterheadInfo,
 } from './FormalA4DocumentSheet'
+export {
+    WorkflowActionBanner,
+    type WorkflowActionBannerProps,
+    type WorkflowBannerAction,
+} from './WorkflowActionBanner'

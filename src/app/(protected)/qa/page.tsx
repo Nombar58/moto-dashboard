@@ -8,6 +8,7 @@ import {
     PiCheckCircleDuotone,
     PiClockDuotone,
     PiFlaskDuotone,
+    PiPackageDuotone,
 } from 'react-icons/pi'
 import Alert from '@/components/ui/Alert'
 import Tabs from '@/components/ui/Tabs'
@@ -15,8 +16,10 @@ import {
     AuditReasonDialog,
     IconActionButton,
     KpiMetricCard,
+    WorkflowActionBanner,
 } from '@/components/erp'
 import SessionContext from '@/components/auth/AuthProvider/SessionContext'
+import { useUrlTabState } from '@/utils/hooks/useUrlTabState'
 import { InspectionsTab } from './_components/InspectionsTab'
 import { AnalyticsSpecsTab } from './_components/AnalyticsSpecsTab'
 import { CoaTab } from './_components/CoaTab'
@@ -53,12 +56,17 @@ const EMPTY_COA_OPTIONS: CoaFormOptions = {
     specs: [],
 }
 
+const QA_TABS: readonly QaTabKey[] = ['inspections', 'analytics', 'coa']
+
 export default function QaPage() {
     const { session } = useContext(SessionContext)
     const canWrite =
         session?.role === 'QA' || session?.role === 'SUPER_ADMIN'
 
-    const [activeTab, setActiveTab] = useState<QaTabKey>('inspections')
+    const [activeTab, setActiveTab] = useUrlTabState<QaTabKey>(
+        QA_TABS,
+        'inspections',
+    )
     const [loading, setLoading] = useState(true)
     const [pageError, setPageError] = useState<string | null>(null)
     const [actionMessage, setActionMessage] = useState<string | null>(null)
@@ -165,6 +173,17 @@ export default function QaPage() {
 
     const kpis = summary?.kpis
 
+    const handleQaActionMessage = useCallback((msg: string) => {
+        setActionMessage(msg)
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new Event('mf:pending-work-updated'))
+        }
+    }, [])
+
+    const showQaNextSteps =
+        Boolean(actionMessage) &&
+        /(pass|inspection)/i.test(actionMessage ?? '')
+
     return (
         <>
             <div
@@ -212,14 +231,32 @@ export default function QaPage() {
                 )}
 
                 {actionMessage && (
-                    <Alert
-                        showIcon
-                        closable
-                        type="success"
-                        onClose={() => setActionMessage(null)}
-                    >
-                        {actionMessage}
-                    </Alert>
+                    <WorkflowActionBanner
+                        message={actionMessage}
+                        actions={
+                            showQaNextSteps
+                                ? [
+                                      {
+                                          label: 'ไปหน้าออก COA',
+                                          icon: (
+                                              <PiCertificateDuotone aria-hidden="true" />
+                                          ),
+                                          tone: 'primary',
+                                          onClick: () => setActiveTab('coa'),
+                                      },
+                                      {
+                                          label: 'ไปหน้า Packaging',
+                                          icon: (
+                                              <PiPackageDuotone aria-hidden="true" />
+                                          ),
+                                          tone: 'neutral',
+                                          href: '/store?tab=packaging',
+                                      },
+                                  ]
+                                : undefined
+                        }
+                        onDismiss={() => setActionMessage(null)}
+                    />
                 )}
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -274,7 +311,12 @@ export default function QaPage() {
                             value="inspections"
                             icon={<PiFlaskDuotone aria-hidden="true" />}
                         >
-                            Inspections &amp; Queue
+                            <span>Inspections &amp; Queue</span>
+                            {(kpis?.pendingQueueCount ?? 0) > 0 && (
+                                <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-warning-subtle px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-warning">
+                                    {kpis?.pendingQueueCount}
+                                </span>
+                            )}
                         </TabNav>
                         <TabNav
                             value="analytics"
@@ -286,7 +328,12 @@ export default function QaPage() {
                             value="coa"
                             icon={<PiCertificateDuotone aria-hidden="true" />}
                         >
-                            Certificates (COA)
+                            <span>Certificates (COA)</span>
+                            {(kpis?.pendingCoaCount ?? 0) > 0 && (
+                                <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-primary-subtle px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-primary">
+                                    {kpis?.pendingCoaCount}
+                                </span>
+                            )}
                         </TabNav>
                     </TabList>
 
@@ -309,7 +356,7 @@ export default function QaPage() {
                                     summary?.pendingQueue.cracklingLots ?? []
                                 }
                                 onDataChanged={() => void loadAll()}
-                                onActionMessage={setActionMessage}
+                                onActionMessage={handleQaActionMessage}
                                 onPageError={setPageError}
                                 onOpenAuditDialog={setAuditReq}
                                 onCloseAuditDialog={() => setAuditReq(null)}
@@ -323,7 +370,7 @@ export default function QaPage() {
                                 weeklyTrends={summary?.weeklyTrends ?? []}
                                 specs={specs}
                                 onDataChanged={() => void loadAll()}
-                                onActionMessage={setActionMessage}
+                                onActionMessage={handleQaActionMessage}
                                 onOpenAuditDialog={setAuditReq}
                                 onCloseAuditDialog={() => setAuditReq(null)}
                                 onSetAuditSubmitting={setAuditSubmitting}
@@ -339,7 +386,7 @@ export default function QaPage() {
                                 }
                                 options={coaOptions}
                                 onDataChanged={() => void loadAll()}
-                                onActionMessage={setActionMessage}
+                                onActionMessage={handleQaActionMessage}
                                 onPageError={setPageError}
                                 onPrintCoa={(coaNo) =>
                                     void handlePrintCoa(coaNo)

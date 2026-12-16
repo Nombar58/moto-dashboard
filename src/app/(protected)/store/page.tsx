@@ -11,6 +11,7 @@ import {
     PiFunnelSimpleDuotone,
     PiPackageDuotone,
     PiPlusCircleDuotone,
+    PiPrinterDuotone,
     PiQueueDuotone,
     PiScalesDuotone,
     PiSnowflakeDuotone,
@@ -33,9 +34,12 @@ import {
     IconActionButton,
     KpiMetricCard,
     StatusPill,
+    WorkflowActionBanner,
     type StatusPillType,
+    type WorkflowBannerAction,
 } from '@/components/erp'
 import SessionContext from '@/components/auth/AuthProvider/SessionContext'
+import { useUrlTabState } from '@/utils/hooks/useUrlTabState'
 import { TankPutAwayTab } from './_components/TankPutAwayTab'
 import { PackagingTab } from './_components/PackagingTab'
 import { DeliveriesTab } from './_components/DeliveriesTab'
@@ -58,6 +62,15 @@ type StoreTabKey =
     | 'tank-put-away'
     | 'packaging'
     | 'deliveries'
+
+const STORE_TABS: readonly StoreTabKey[] = [
+    'receiving',
+    'cold-storage',
+    'issues-returns',
+    'tank-put-away',
+    'packaging',
+    'deliveries',
+]
 
 interface RawMaterialOption {
     sku: string
@@ -298,10 +311,14 @@ export default function StorePage() {
     const canWrite =
         session?.role === 'STORE' || session?.role === 'SUPER_ADMIN'
 
-    const [activeTab, setActiveTab] = useState<StoreTabKey>('receiving')
+    const [activeTab, setActiveTab] = useUrlTabState<StoreTabKey>(
+        STORE_TABS,
+        'receiving',
+    )
     const [loading, setLoading] = useState(true)
     const [pageError, setPageError] = useState<string | null>(null)
     const [actionMessage, setActionMessage] = useState<string | null>(null)
+    const [actionLinks, setActionLinks] = useState<WorkflowBannerAction[]>([])
 
     const [receivings, setReceivings] = useState<ReceivingRow[]>([])
     const [cabinets, setCabinets] = useState<ColdCabinetSummary[]>([])
@@ -345,7 +362,11 @@ export default function StorePage() {
         setPageError(err)
     }, [])
     const handleSetActionMessage = useCallback((msg: string) => {
+        setActionLinks([])
         setActionMessage(msg)
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new Event('mf:pending-work-updated'))
+        }
     }, [])
 
     // Receiving Create/Edit Drawer
@@ -505,6 +526,11 @@ export default function StorePage() {
         const pendingIssueKg = round3(
             pendingReqs.reduce((sum, r) => sum + Number(r.pendingKg ?? 0), 0),
         )
+        const unputawayCount = receivings.filter(
+            (r) =>
+                Number(r.remainingKg ?? 0) > 0 &&
+                (r.coldPutAways?.length ?? 0) === 0,
+        ).length
         return {
             totalRemainingKg,
             totalColdStoredKg,
@@ -512,6 +538,7 @@ export default function StorePage() {
                 .length,
             pendingReqCount: pendingReqs.length,
             pendingIssueKg,
+            unputawayCount,
         }
     }, [receivings, cabinets, requisitions])
 
@@ -740,9 +767,35 @@ export default function StorePage() {
                 return
             }
             setRecDrawerOpen(false)
+            const createdRcvNo = String(json.data.receivingNo ?? '')
             setActionMessage(
-                `Created ${json.data.receivingNo} (${json.data.lotNo})`,
+                `Created ${createdRcvNo} (${json.data.lotNo})`,
             )
+            setActionLinks([
+                {
+                    label: 'จัดเก็บเข้าห้องเย็น',
+                    icon: <PiSnowflakeDuotone aria-hidden="true" />,
+                    tone: 'primary',
+                    onClick: () => setActiveTab('cold-storage'),
+                },
+                ...(createdRcvNo
+                    ? [
+                          {
+                              label: 'พิมพ์ใบรับ (RCV)',
+                              icon: <PiPrinterDuotone aria-hidden="true" />,
+                              tone: 'neutral' as const,
+                              onClick: () =>
+                                  setPrintingRcvState({
+                                      open: true,
+                                      receivingNo: createdRcvNo,
+                                  }),
+                          },
+                      ]
+                    : []),
+            ])
+            if (typeof window !== 'undefined') {
+                window.dispatchEvent(new Event('mf:pending-work-updated'))
+            }
             await loadAll()
         } catch {
             setRecFormError('Network error while creating receiving')
@@ -1562,14 +1615,14 @@ export default function StorePage() {
             </div>
 
             {actionMessage && (
-                <Alert
-                    showIcon
-                    closable
-                    type="success"
-                    onClose={() => setActionMessage(null)}
-                >
-                    {actionMessage}
-                </Alert>
+                <WorkflowActionBanner
+                    message={actionMessage}
+                    actions={actionLinks}
+                    onDismiss={() => {
+                        setActionMessage(null)
+                        setActionLinks([])
+                    }}
+                />
             )}
 
             {pageError && (
@@ -1635,13 +1688,23 @@ export default function StorePage() {
                         value="cold-storage"
                         icon={<PiSnowflakeDuotone aria-hidden="true" />}
                     >
-                        Cold Storage
+                        <span>Cold Storage</span>
+                        {kpis.unputawayCount > 0 && (
+                            <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-primary-subtle px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-primary">
+                                {kpis.unputawayCount}
+                            </span>
+                        )}
                     </Tabs.TabNav>
                     <Tabs.TabNav
                         value="issues-returns"
                         icon={<PiQueueDuotone aria-hidden="true" />}
                     >
-                        FIFO Issues & Returns
+                        <span>FIFO Issues & Returns</span>
+                        {kpis.pendingReqCount > 0 && (
+                            <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-warning-subtle px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-warning">
+                                {kpis.pendingReqCount}
+                            </span>
+                        )}
                     </Tabs.TabNav>
                     {STORE_EXTENSION_TABS.map((tab) => (
                         <Tabs.TabNav

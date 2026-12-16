@@ -33,6 +33,7 @@ import {
     type StatusPillType,
 } from '@/components/erp'
 import SessionContext from '@/components/auth/AuthProvider/SessionContext'
+import { useUrlTabState } from '@/utils/hooks/useUrlTabState'
 
 type MasterStatus = 'ACTIVE' | 'INACTIVE'
 type SalesOrderStatus =
@@ -266,12 +267,17 @@ function getAliasTags(supplier: SupplierRow): string[] {
         .filter(Boolean)
 }
 
+const PURCHASE_TABS = ['sales-orders', 'customers', 'suppliers'] as const
+
 export default function PurchasePage() {
     const { session } = useContext(SessionContext)
     const canWrite =
         session?.role === 'PURCHASE' || session?.role === 'SUPER_ADMIN'
 
-    const [activeTab, setActiveTab] = useState('sales-orders')
+    const [activeTab, setActiveTab] = useUrlTabState(
+        PURCHASE_TABS,
+        'sales-orders',
+    )
     const [loading, setLoading] = useState(false)
     const [pageError, setPageError] = useState<string | null>(null)
     const [actionMessage, setActionMessage] = useState<string | null>(null)
@@ -1554,7 +1560,12 @@ export default function PurchasePage() {
                 </div>
 
                 {/* 3 Tabs: Sales Orders, Customers, Suppliers */}
-                <Tabs value={activeTab} onChange={(val) => setActiveTab(val)}>
+                <Tabs
+                    value={activeTab}
+                    onChange={(val) =>
+                        setActiveTab(val as (typeof PURCHASE_TABS)[number])
+                    }
+                >
                     <Tabs.TabList>
                         <Tabs.TabNav
                             value="sales-orders"
@@ -1562,7 +1573,12 @@ export default function PurchasePage() {
                                 <PiShoppingCartSimpleDuotone aria-hidden="true" />
                             }
                         >
-                            Sales Orders ({salesOrders.length})
+                            <span>Sales Orders ({salesOrders.length})</span>
+                            {kpiMetrics.openCount > 0 && (
+                                <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-primary-subtle px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-primary">
+                                    {kpiMetrics.openCount} open
+                                </span>
+                            )}
                         </Tabs.TabNav>
                         <Tabs.TabNav
                             value="customers"

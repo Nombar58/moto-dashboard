@@ -6,7 +6,9 @@ import MobileNav from '@/components/template/MobileNav'
 import MobileBottomNav from '@/components/template/MobileBottomNav'
 import SideNavToggle from '@/components/template/SideNavToggle'
 import HeaderBreadcrumb from '@/components/template/HeaderBreadcrumb'
+import PendingWorkBell from '@/components/template/PendingWorkBell'
 import ThemeModeToggle from '@/components/template/ThemeModeToggle'
+import CommandPalette from '@/components/template/CommandPalette'
 import UserProfileDropdown from '@/components/template/UserProfileDropdown'
 import LayoutBase from '@/components/template/LayoutBase'
 import { LAYOUT_COLLAPSIBLE_SIDE } from '@/constants/theme.constant'
@@ -32,6 +34,7 @@ const CollapsibleSide = ({ children }: CommonProps) => {
                         }
                         headerEnd={
                             <>
+                                <PendingWorkBell hoverable={false} />
                                 <ThemeModeToggle hoverable={false} />
                                 <UserProfileDropdown hoverable={false} />
                             </>
@@ -43,6 +46,7 @@ const CollapsibleSide = ({ children }: CommonProps) => {
                 </div>
             </div>
             <MobileBottomNav />
+            <CommandPalette />
         </LayoutBase>
     )
 }

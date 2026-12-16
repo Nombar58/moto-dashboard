@@ -53,6 +53,20 @@ export function GlobalTraceSearch({
                 }
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={handleKeyDown}
+                suffix={
+                    <button
+                        type="button"
+                        aria-label="Open command palette"
+                        onClick={() =>
+                            window.dispatchEvent(
+                                new Event('mf:open-command-palette'),
+                            )
+                        }
+                        className="hidden cursor-pointer items-center rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-gray-500 transition-colors hover:border-primary hover:text-primary dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 sm:inline-flex"
+                    >
+                        ⌘K
+                    </button>
+                }
             />
         </div>
     )

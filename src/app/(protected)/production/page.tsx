@@ -17,6 +17,7 @@ import {
     KpiMetricCard,
 } from '@/components/erp'
 import SessionContext from '@/components/auth/AuthProvider/SessionContext'
+import { useUrlTabState } from '@/utils/hooks/useUrlTabState'
 import { BatchesTab } from './_components/BatchesTab'
 import { BackdatedEntryTab } from './_components/BackdatedEntryTab'
 import { FinishGoodsCracklingTab } from './_components/FinishGoodsCracklingTab'
@@ -41,12 +42,22 @@ import {
 
 const { TabNav, TabList, TabContent } = Tabs
 
+const PRODUCTION_TABS: readonly ProductionTabKey[] = [
+    'batches',
+    'backdated',
+    'finish-goods-crackling',
+    'consolidations',
+]
+
 export default function ProductionPage() {
     const { session } = useContext(SessionContext)
     const canWrite =
         session?.role === 'PRODUCTION' || session?.role === 'SUPER_ADMIN'
 
-    const [activeTab, setActiveTab] = useState<ProductionTabKey>('batches')
+    const [activeTab, setActiveTab] = useUrlTabState<ProductionTabKey>(
+        PRODUCTION_TABS,
+        'batches',
+    )
     const [loading, setLoading] = useState(true)
     const [pageError, setPageError] = useState<string | null>(null)
     const [actionMessage, setActionMessage] = useState<string | null>(null)

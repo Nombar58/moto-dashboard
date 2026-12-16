@@ -261,6 +261,10 @@ export function canAccessPath(
         return hasPermission(role, 'profile', 'read')
     }
 
+    if (matchesPrefix(path, '/api/notifications')) {
+        return hasPermission(role, 'profile', 'read')
+    }
+
     if (
         matchesPrefix(path, '/admin/users') ||
         matchesPrefix(path, '/api/users')

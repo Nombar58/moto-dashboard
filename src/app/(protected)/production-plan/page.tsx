@@ -35,9 +35,11 @@ import {
     IconActionButton,
     KpiMetricCard,
     StatusPill,
+    WorkflowActionBanner,
     type StatusPillType,
 } from '@/components/erp'
 import SessionContext from '@/components/auth/AuthProvider/SessionContext'
+import { useUrlTabState } from '@/utils/hooks/useUrlTabState'
 import {
     DailyPlanningCalendar,
     type CalendarDailyTarget,
@@ -289,16 +291,20 @@ const BATCH_TYPE_OPTIONS: SelectOption[] = [
     { value: 'BOMB', label: 'BOMB' },
 ]
 
+const PLAN_TABS = ['schedule', 'plans', 'procurement'] as const
+
 export default function ProductionPlanPage() {
     const { session } = useContext(SessionContext)
     const canWrite =
         session?.role === 'PLANNER' || session?.role === 'SUPER_ADMIN'
 
-    const [activeTab, setActiveTab] = useState('schedule')
+    const [activeTab, setActiveTab] = useUrlTabState(PLAN_TABS, 'schedule')
     const [loading, setLoading] = useState(false)
     const [simulating, setSimulating] = useState(false)
     const [pageError, setPageError] = useState<string | null>(null)
     const [actionMessage, setActionMessage] = useState<string | null>(null)
+    const [showConvertedBatchAction, setShowConvertedBatchAction] =
+        useState(false)
 
     const [plans, setPlans] = useState<ProductionPlanRow[]>([])
     const [procurements, setProcurements] = useState<ProcurementRow[]>([])
@@ -986,6 +992,10 @@ export default function ProductionPlanPage() {
             setActionMessage(
                 `Converted item #${convertingItem.id} -> ${json.data.batch.batchNo} (${json.data.requisition.requisitionNo})`,
             )
+            setShowConvertedBatchAction(true)
+            if (typeof window !== 'undefined') {
+                window.dispatchEvent(new Event('mf:pending-work-updated'))
+            }
             await loadAll()
         } catch {
             setConvertError('Network error during batch conversion')
@@ -1441,13 +1451,27 @@ export default function ProductionPlanPage() {
                 </Alert>
             )}
             {actionMessage && (
-                <Alert
-                    showIcon
-                    type="success"
-                    customIcon={<PiCheckCircleDuotone />}
-                >
-                    {actionMessage}
-                </Alert>
+                <WorkflowActionBanner
+                    message={actionMessage}
+                    actions={
+                        showConvertedBatchAction
+                            ? [
+                                  {
+                                      label: 'เปิดดูใน Production',
+                                      icon: (
+                                          <PiFactoryDuotone aria-hidden="true" />
+                                      ),
+                                      tone: 'primary',
+                                      href: '/production?tab=batches',
+                                  },
+                              ]
+                            : undefined
+                    }
+                    onDismiss={() => {
+                        setActionMessage(null)
+                        setShowConvertedBatchAction(false)
+                    }}
+                />
             )}
 
             {/* Daily Planning Calendar Grid (Stitch Layout + Week/Month Filter) */}
@@ -1637,7 +1661,12 @@ export default function ProductionPlanPage() {
             </Card>
 
             {/* Tabs: Schedule & Plans vs RM Procurement */}
-            <Tabs value={activeTab} onChange={(val) => setActiveTab(val)}>
+            <Tabs
+                value={activeTab}
+                onChange={(val) =>
+                    setActiveTab(val as (typeof PLAN_TABS)[number])
+                }
+            >
                 <Tabs.TabList>
                     <Tabs.TabNav
                         value="schedule"
