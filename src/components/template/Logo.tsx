@@ -40,7 +40,7 @@ const Logo = (props: LogoProps) => {
         >
             <Image
                 className={classNames(
-                    'shrink-0 rounded-md bg-white object-contain',
+                    'shrink-0 rounded-none bg-white object-contain',
                     imgClass,
                 )}
                 src={LOGO_SRC}

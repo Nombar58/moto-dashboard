@@ -42,7 +42,7 @@ export function PrintA4Frame({
                     <img
                         src="/img/logo/moto-logo.png"
                         alt="MOTO Factory Management"
-                        className="h-10 w-10 shrink-0 rounded bg-white object-contain"
+                        className="h-10 w-10 shrink-0 rounded-none bg-white object-contain"
                     />
                     <div>
                         <h3 className="text-xl font-bold tracking-tight text-gray-900">
