@@ -4,7 +4,6 @@ import SideNav from '@/components/template/SideNav'
 import Header from '@/components/template/Header'
 import MobileNav from '@/components/template/MobileNav'
 import MobileBottomNav from '@/components/template/MobileBottomNav'
-import SideNavToggle from '@/components/template/SideNavToggle'
 import HeaderBreadcrumb from '@/components/template/HeaderBreadcrumb'
 import PendingWorkBell from '@/components/template/PendingWorkBell'
 import ThemeModeToggle from '@/components/template/ThemeModeToggle'
@@ -28,7 +27,6 @@ const CollapsibleSide = ({ children }: CommonProps) => {
                         headerStart={
                             <>
                                 <MobileNav />
-                                <SideNavToggle />
                                 <HeaderBreadcrumb />
                             </>
                         }

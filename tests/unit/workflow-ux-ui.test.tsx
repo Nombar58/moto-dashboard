@@ -29,6 +29,10 @@ import CrudSlideDrawer from '@/components/erp/CrudSlideDrawer'
 import { InspectionsTab } from '@/app/(protected)/qa/_components/InspectionsTab'
 import PendingWorkBell from '@/components/template/PendingWorkBell'
 import CommandPalette from '@/components/template/CommandPalette'
+import ZenithSidebarNav from '@/components/template/ZenithSidebarNav'
+import SideNav from '@/components/template/SideNav'
+import NavigationProvider from '@/components/template/Navigation/NavigationProvider'
+import { getNavigationForRole } from '@/server/actions/navigation/getNavigation'
 import { useUrlTabState, URL_TAB_CHANGE_EVENT } from '@/utils/hooks/useUrlTabState'
 
 const STORE_SESSION: ClientSession = {
@@ -419,5 +423,86 @@ describe('Phase 3 Table & Form Ergonomics', () => {
             expect(preview).toHaveTextContent('FAIL')
             expect(preview).toHaveTextContent('%FFA 5.50% > 5.00%')
         })
+    })
+})
+
+describe('Zenith Sidebar Design', () => {
+    afterEach(() => {
+        cleanup()
+        vi.restoreAllMocks()
+    })
+
+    it('ZenithSidebarNav renders collapsible OVERVIEW/OPERATIONS/SYSTEM sections, active pill, and right-aligned count badge', () => {
+        const adminNav = getNavigationForRole('SUPER_ADMIN', 'ALL')
+        render(
+            <ZenithSidebarNav
+                navigationTree={adminNav}
+                currentPath="/store"
+                userAuthority={['SUPER_ADMIN']}
+                badgeCounts={{ store: 7 }}
+            />,
+        )
+
+        expect(screen.getByText('OVERVIEW')).toBeInTheDocument()
+        expect(screen.getByText('OPERATIONS')).toBeInTheDocument()
+        expect(screen.getByText('SYSTEM')).toBeInTheDocument()
+
+        const storeBadge = screen.getByTestId('nav-badge-store')
+        expect(storeBadge).toHaveTextContent('7')
+
+        // Active Store nav link uses Zenith neutral elevated pill
+        const storeLink = storeBadge.closest('a')
+        expect(storeLink?.className).toContain('bg-gray-200/75')
+
+        // Collapse OPERATIONS section toggles visibility of Operations links
+        const opsHeaderBtn = screen.getByRole('button', { name: 'OPERATIONS' })
+        expect(opsHeaderBtn).toHaveAttribute('aria-expanded', 'true')
+        fireEvent.click(opsHeaderBtn)
+        expect(opsHeaderBtn).toHaveAttribute('aria-expanded', 'false')
+        expect(screen.queryByTestId('nav-badge-store')).not.toBeInTheDocument()
+    })
+
+    it('SideNav renders floating circular collapse handle, Zenith footer initials, and pending badges', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({
+                ok: true,
+                data: {
+                    totalCount: 5,
+                    items: [
+                        {
+                            id: 'pending-requisitions',
+                            label: 'Pending',
+                            count: 5,
+                            href: '/store?tab=issues-returns',
+                            tone: 'warning',
+                        },
+                    ],
+                },
+            }),
+        })
+        vi.stubGlobal('fetch', fetchMock)
+
+        const storeNav = getNavigationForRole('STORE', 'STORE')
+        render(
+            <AuthProvider session={STORE_SESSION}>
+                <NavigationProvider navigationTree={storeNav}>
+                    <SideNav />
+                </NavigationProvider>
+            </AuthProvider>,
+        )
+
+        expect(
+            screen.getByRole('button', { name: 'Collapse sidebar' }),
+        ).toBeInTheDocument()
+        expect(screen.getByText('SS')).toBeInTheDocument()
+        expect(screen.getByText('Somchai Store')).toBeInTheDocument()
+        expect(
+            screen.getByRole('button', { name: 'Sidebar sign out' }),
+        ).toBeInTheDocument()
+
+        expect(await screen.findByTestId('nav-badge-store')).toHaveTextContent(
+            '5',
+        )
     })
 })

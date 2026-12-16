@@ -1,27 +1,18 @@
-import { useState, useEffect, Suspense, lazy } from 'react'
-import classNames from 'classnames'
+'use client'
+
+import { useState, useEffect } from 'react'
+import { usePathname } from 'next/navigation'
 import Drawer from '@/components/ui/Drawer'
 import Logo from '@/components/template/Logo'
 import NavToggle from '@/components/shared/NavToggle'
+import ZenithSidebarNav from '@/components/template/ZenithSidebarNav'
+import ZenithSidebarFooter from '@/components/template/ZenithSidebarFooter'
 import { DIR_RTL } from '@/constants/theme.constant'
 import useNavigation from '@/utils/hooks/useNavigation'
 import useTheme from '@/utils/hooks/useTheme'
 import useCurrentSession from '@/utils/hooks/useCurrentSession'
-import queryRoute from '@/utils/queryRoute'
-import appConfig from '@/configs/app.config'
-import { usePathname } from 'next/navigation'
 
-const VerticalMenuContent = lazy(
-    () => import('@/components/template/VerticalMenuContent'),
-)
-
-type MobileNavProps = {
-    translationSetup?: boolean
-}
-
-const MobileNav = ({
-    translationSetup = appConfig.activeNavTranslation,
-}: MobileNavProps) => {
+const MobileNav = () => {
     const [isOpen, setIsOpen] = useState(false)
 
     const handleOpenDrawer = () => {
@@ -40,16 +31,9 @@ const MobileNav = ({
         }
     }, [])
 
-    const pathname = usePathname()
-
-    const route = queryRoute(pathname)
-
-    const currentRouteKey = route?.key || ''
-
+    const pathname = usePathname() || ''
     const direction = useTheme((state) => state.direction)
-
     const { session } = useCurrentSession()
-
     const { navigationTree } = useNavigation()
 
     return (
@@ -66,25 +50,23 @@ const MobileNav = ({
             <Drawer
                 title={<Logo type="full" logoWidth={34} logoHeight={34} />}
                 isOpen={isOpen}
-                bodyClass={classNames('p-0')}
-                width={320}
+                bodyClass="p-0"
+                width={280}
                 placement={direction === DIR_RTL ? 'right' : 'left'}
                 onClose={handleDrawerClose}
                 onRequestClose={handleDrawerClose}
             >
-                <Suspense fallback={<></>}>
-                    {isOpen && (
-                        <VerticalMenuContent
-                            collapsed={false}
+                <div className="flex h-full flex-col bg-[#FAFAFA] dark:bg-[#11141C]">
+                    <div className="flex-1 overflow-y-auto px-3 py-3">
+                        <ZenithSidebarNav
                             navigationTree={navigationTree}
-                            routeKey={currentRouteKey}
+                            currentPath={pathname}
                             userAuthority={session?.role ? [session.role] : []}
-                            translationSetup={translationSetup}
-                            direction={direction}
-                            onMenuItemClick={handleDrawerClose}
+                            onNavigate={handleDrawerClose}
                         />
-                    )}
-                </Suspense>
+                    </div>
+                    <ZenithSidebarFooter onNavigate={handleDrawerClose} />
+                </div>
             </Drawer>
         </>
     )
