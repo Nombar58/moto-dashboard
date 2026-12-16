@@ -1,6 +1,6 @@
 @layer components {
   .header {
-    @apply bg-white flex z-[31] sticky top-0 w-full dark:bg-gray-800 print:hidden;
+    @apply bg-white/85 backdrop-blur-md flex z-[31] sticky top-0 w-full dark:bg-gray-900/85 transition-colors duration-200 print:hidden;
   }
   
   .header-wrapper {

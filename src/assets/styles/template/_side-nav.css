@@ -17,6 +17,6 @@
   }
 
   .side-nav-bg {
-    @apply ltr:border-r rtl:border-l bg-white border-gray-200 dark:bg-gray-800 dark:border-gray-700;
+    @apply ltr:border-r rtl:border-l bg-white border-gray-200/90 dark:bg-gray-900 dark:border-gray-800 transition-colors duration-200;
   }
 }

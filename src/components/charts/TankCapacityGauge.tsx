@@ -6,6 +6,9 @@ import classNames from 'classnames'
 import { PiCylinderDuotone } from 'react-icons/pi'
 import type { TankCapacitySnapshot } from '@/lib/domain/dashboards'
 import { formatKg } from './format'
+import useApexChartTheme, {
+    type ApexChartThemeTokens,
+} from './useApexChartTheme'
 
 const ReactApexChart = dynamic(() => import('react-apexcharts'), {
     ssr: false,
@@ -18,7 +21,10 @@ export interface TankCapacityGaugeProps {
 
 type TankAlertLevel = 'critical' | 'warning' | 'normal'
 
-function getTankLevel(utilizationPct: number): {
+function getTankLevel(
+    utilizationPct: number,
+    palette: ApexChartThemeTokens['palette'],
+): {
     level: TankAlertLevel
     color: string
     badgeClass: string
@@ -27,7 +33,7 @@ function getTankLevel(utilizationPct: number): {
     if (utilizationPct >= 95) {
         return {
             level: 'critical',
-            color: '#BA1A1A',
+            color: palette.danger,
             badgeClass: 'bg-error-subtle text-error border-error/20',
             badgeLabel: 'CRITICAL',
         }
@@ -35,32 +41,39 @@ function getTankLevel(utilizationPct: number): {
     if (utilizationPct >= 80) {
         return {
             level: 'warning',
-            color: '#B45309',
+            color: palette.warning,
             badgeClass: 'bg-warning-subtle text-warning border-warning/20',
             badgeLabel: 'HIGH',
         }
     }
     return {
         level: 'normal',
-        color: '#004369',
+        color: palette.primary,
         badgeClass: 'bg-primary-subtle text-primary border-primary/20',
         badgeLabel: 'OK',
     }
 }
 
-function buildRadialOptions(color: string, label: string, pctDisplay: string): ApexOptions {
+function buildRadialOptions(
+    color: string,
+    label: string,
+    pctDisplay: string,
+    chartTheme: ApexChartThemeTokens,
+): ApexOptions {
     return {
         chart: {
             type: 'radialBar',
             sparkline: { enabled: true },
+            foreColor: chartTheme.foreColor,
         },
+        theme: { mode: chartTheme.mode },
         colors: [color],
         plotOptions: {
             radialBar: {
                 startAngle: -135,
                 endAngle: 135,
                 hollow: { size: '64%' },
-                track: { background: '#E2E8F0' },
+                track: { background: chartTheme.trackColor },
                 dataLabels: {
                     name: {
                         show: false,
@@ -70,7 +83,7 @@ function buildRadialOptions(color: string, label: string, pctDisplay: string): A
                         fontSize: '16px',
                         fontWeight: 700,
                         fontFamily: 'var(--font-mono, monospace)',
-                        color: '#111827',
+                        color: chartTheme.valueColor,
                         offsetY: 6,
                         formatter: () => pctDisplay,
                     },
@@ -85,6 +98,7 @@ export function TankCapacityGauge({
     tanks,
     className,
 }: TankCapacityGaugeProps) {
+    const chartTheme = useApexChartTheme()
     const totalCurrentKg = tanks.reduce((s, t) => s + t.currentKg, 0)
     const totalCapacityKg = tanks.reduce((s, t) => s + t.capacityKg, 0)
 
@@ -122,7 +136,10 @@ export function TankCapacityGauge({
             ) : (
                 <div className="grid grid-cols-2 gap-3">
                     {tanks.map((tank) => {
-                        const meta = getTankLevel(tank.utilizationPct)
+                        const meta = getTankLevel(
+                            tank.utilizationPct,
+                            chartTheme.palette,
+                        )
                         const pctValue = Math.min(
                             100,
                             Math.max(0, tank.utilizationPct),
@@ -160,6 +177,7 @@ export function TankCapacityGauge({
                                             meta.color,
                                             meta.badgeLabel,
                                             pctDisplay,
+                                            chartTheme,
                                         )}
                                         series={[pctValue]}
                                     />

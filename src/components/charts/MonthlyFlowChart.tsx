@@ -6,6 +6,7 @@ import type { ApexOptions } from 'apexcharts'
 import { PiChartBarDuotone } from 'react-icons/pi'
 import type { MonthlyFlowPoint } from '@/lib/domain/dashboards'
 import { formatKg } from './format'
+import useApexChartTheme from './useApexChartTheme'
 
 const ReactApexChart = dynamic(() => import('react-apexcharts'), {
     ssr: false,
@@ -17,6 +18,7 @@ export interface MonthlyFlowChartProps {
 }
 
 export function MonthlyFlowChart({ data, className }: MonthlyFlowChartProps) {
+    const chartTheme = useApexChartTheme()
     const totals = useMemo(
         () =>
             data.reduce(
@@ -56,8 +58,15 @@ export function MonthlyFlowChart({ data, className }: MonthlyFlowChartProps) {
                 type: 'bar',
                 toolbar: { show: false },
                 zoom: { enabled: false },
+                foreColor: chartTheme.foreColor,
             },
-            colors: ['#004369', '#005B8D', '#15803D'],
+            theme: { mode: chartTheme.mode },
+            colors: [
+                chartTheme.palette.primary,
+                chartTheme.palette.secondary,
+                chartTheme.palette.success,
+            ],
+            grid: { borderColor: chartTheme.gridColor },
             plotOptions: {
                 bar: {
                     horizontal: false,
@@ -76,14 +85,18 @@ export function MonthlyFlowChart({ data, className }: MonthlyFlowChartProps) {
                 },
             },
             tooltip: {
+                theme: chartTheme.mode,
                 y: {
                     formatter: (val: number) =>
                         Number.isFinite(val) ? `${formatKg(val)} kg` : '—',
                 },
             },
-            legend: { position: 'top' },
+            legend: {
+                position: 'top',
+                labels: { colors: chartTheme.foreColor },
+            },
         }),
-        [categories],
+        [categories, chartTheme],
     )
 
     return (
@@ -113,7 +126,7 @@ export function MonthlyFlowChart({ data, className }: MonthlyFlowChartProps) {
                         <span className="text-primary">
                             RM {formatKg(totals.rmReceivedKg)} kg
                         </span>
-                        <span className="text-[#005B8D]">
+                        <span className="text-[#005B8D] dark:text-sky-400">
                             Oil {formatKg(totals.oilProducedKg)} kg
                         </span>
                         <span className="text-success">

@@ -38,11 +38,11 @@
 	}
 
 	.dark {
-		--neutral: #191B23;
-		--primary: #95CCFF;
-		--primary-deep: #005B8D;
-		--primary-mild: #A1D1FF;
-		--primary-subtle: #95CCFF1A;
+		--neutral: #0F172A;
+		--primary: #38BDF8;
+		--primary-deep: #0284C7;
+		--primary-mild: #7DD3FC;
+		--primary-subtle: #38BDF81F;
 		--error: #FFB4AB;
 		--error-subtle: #93000A;
 		--success: #4ADE80;
@@ -78,6 +78,14 @@
 		scroll-behavior: smooth;
 	}
 
+	html.light {
+		color-scheme: light;
+	}
+
+	html.dark {
+		color-scheme: dark;
+	}
+
 	button, a, [role=button] {
 		touch-action: manipulation;
 	}
@@ -92,7 +100,7 @@
 	}
 
 	body {
-		@apply text-gray-500 dark:text-gray-400 text-sm bg-gray-100 dark:bg-gray-950 leading-normal font-medium;
+		@apply text-gray-500 dark:text-gray-400 text-sm bg-gray-100 dark:bg-gray-950 leading-normal font-medium transition-colors duration-200;
 		font-family: var(--font-body);
 		-webkit-font-smoothing: antialiased;
 	}

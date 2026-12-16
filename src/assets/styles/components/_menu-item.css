@@ -7,7 +7,7 @@
     }
   
     &.menu-item-active {
-      @apply text-primary hover:text-primary;
+      @apply relative text-primary bg-primary-subtle hover:bg-primary-subtle hover:text-primary before:absolute before:left-0 before:top-2 before:bottom-2 before:w-1 before:rounded-r-full before:bg-primary;
     }
   
     a {
@@ -44,7 +44,7 @@
       }
 
       &.menu-item-active {
-        @apply text-primary hover:text-primary;
+        @apply relative text-primary bg-primary-subtle hover:bg-primary-subtle hover:text-primary before:absolute before:left-0 before:top-2 before:bottom-2 before:w-1 before:rounded-r-full before:bg-primary;
       } 
     }
 

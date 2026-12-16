@@ -543,7 +543,7 @@ export function InspectionsTab({
                 </div>
 
                 {totalPending === 0 ? (
-                    <div className="rounded-lg border border-dashed border-gray-200 py-4 text-center text-xs text-gray-500">
+                    <div className="rounded-lg border border-dashed border-gray-200 py-4 text-center text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
                         All finished goods, consolidations, and crackling lots have QA inspections.
                     </div>
                 ) : (

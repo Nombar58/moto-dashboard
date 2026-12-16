@@ -16,11 +16,11 @@ const defaultTheme: ThemeVariables = {
         neutral: '#ffffff',
     },
     dark: {
-        primary: '#95CCFF',
-        primaryDeep: '#005B8D',
-        primaryMild: '#A1D1FF',
-        primarySubtle: '#95CCFF1A',
-        neutral: '#191B23',
+        primary: '#38BDF8',
+        primaryDeep: '#0284C7',
+        primaryMild: '#7DD3FC',
+        primarySubtle: '#38BDF81F',
+        neutral: '#0F172A',
     },
 }
 

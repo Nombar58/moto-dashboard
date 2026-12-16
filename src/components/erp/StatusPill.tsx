@@ -63,7 +63,8 @@ const STATUS_CONFIG: Record<
     },
     INACTIVE: {
         icon: <PiMinusCircleDuotone />,
-        className: 'bg-gray-100 text-gray-500 border-gray-200',
+        className:
+            'bg-gray-100 text-gray-600 border-gray-200 dark:bg-gray-700/80 dark:text-gray-300 dark:border-gray-600',
     },
 }
 

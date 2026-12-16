@@ -10,6 +10,7 @@ import {
 } from '@/configs/chart.config'
 import { DIR_RTL } from '@/constants/theme.constant'
 import dynamic from 'next/dynamic'
+import useApexChartTheme from '@/components/charts/useApexChartTheme'
 import type { ApexOptions } from 'apexcharts'
 import type { Direction } from '@/@types/theme'
 import type { ReactNode, Ref } from 'react'
@@ -61,6 +62,7 @@ const Chart = (props: ChartProps) => {
     } = props
 
     const chartRef = useRef<HTMLDivElement>(null)
+    const chartTheme = useApexChartTheme()
 
     const chartDefaultOption = useMemo(() => {
         switch (type) {
@@ -111,6 +113,20 @@ const Chart = (props: ChartProps) => {
 
     if (notDonut.includes(type as ChartType)) {
         options.xaxis.categories = xAxis
+    }
+
+    options.theme = { mode: chartTheme.mode, ...(options.theme ?? {}) }
+    options.chart = {
+        ...(options.chart ?? {}),
+        foreColor: options.chart?.foreColor ?? chartTheme.foreColor,
+    }
+    options.grid = {
+        ...(options.grid ?? {}),
+        borderColor: options.grid?.borderColor ?? chartTheme.gridColor,
+    }
+    options.tooltip = {
+        ...(options.tooltip ?? {}),
+        theme: chartTheme.mode,
     }
 
     if (customOptions) {

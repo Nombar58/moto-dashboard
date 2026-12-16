@@ -17,6 +17,7 @@ import {
 import Table from '@/components/ui/Table'
 import { KpiMetricCard, StatusPill } from '@/components/erp'
 import { formatKg, formatPctValue, formatThb } from '@/components/charts/format'
+import useApexChartTheme from '@/components/charts/useApexChartTheme'
 import type { PurchaseDepartmentDashboardDto } from '@/lib/domain/dashboards'
 import { formatBangkokDate } from './dept-utils'
 
@@ -31,6 +32,7 @@ export interface PurchaseDeptViewProps {
 }
 
 export function PurchaseDeptView({ data }: PurchaseDeptViewProps) {
+    const chartTheme = useApexChartTheme()
     const { kpis, openSalesOrders, soAlerts, rmPriceBySupplier, rmPriceByProvince } =
         data
 
@@ -49,8 +51,14 @@ export function PurchaseDeptView({ data }: PurchaseDeptViewProps) {
     )
     const provinceChartOptions = useMemo<ApexOptions>(
         () => ({
-            chart: { type: 'bar', toolbar: { show: false } },
-            colors: ['#004369'],
+            chart: {
+                type: 'bar',
+                toolbar: { show: false },
+                foreColor: chartTheme.foreColor,
+            },
+            theme: { mode: chartTheme.mode },
+            colors: [chartTheme.palette.primary],
+            grid: { borderColor: chartTheme.gridColor },
             plotOptions: {
                 bar: {
                     horizontal: false,
@@ -68,13 +76,14 @@ export function PurchaseDeptView({ data }: PurchaseDeptViewProps) {
                 },
             },
             tooltip: {
+                theme: chartTheme.mode,
                 y: {
                     formatter: (val: number) =>
                         Number.isFinite(val) ? `฿${formatThb(val)}/kg` : '—',
                 },
             },
         }),
-        [provinceChartCategories],
+        [provinceChartCategories, chartTheme],
     )
 
     const avgPriceText =

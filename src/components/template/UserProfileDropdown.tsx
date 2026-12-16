@@ -6,12 +6,16 @@ import {
     PiUserDuotone,
     PiUserCircleGearDuotone,
     PiSignOutDuotone,
+    PiMoonStarsDuotone,
+    PiSunDimDuotone,
 } from 'react-icons/pi'
 import Avatar from '@/components/ui/Avatar'
 import Dropdown from '@/components/ui/Dropdown'
 import Tag from '@/components/ui/Tag'
+import { MODE_DARK, MODE_LIGHT } from '@/constants/theme.constant'
 import withHeaderItem from '@/utils/hoc/withHeaderItem'
 import useCurrentSession from '@/utils/hooks/useCurrentSession'
+import useTheme from '@/utils/hooks/useTheme'
 
 import type { JSX } from 'react'
 
@@ -32,6 +36,9 @@ const dropdownItemList: DropdownList[] = [
 const _UserDropdown = () => {
     const router = useRouter()
     const { session, setSession } = useCurrentSession()
+    const mode = useTheme((state) => state.mode)
+    const setMode = useTheme((state) => state.setMode)
+    const isDark = mode === MODE_DARK
 
     const handleSignOut = async () => {
         try {
@@ -99,6 +106,29 @@ const _UserDropdown = () => {
                     </Link>
                 </Dropdown.Item>
             ))}
+            <Dropdown.Item
+                eventKey="Theme Mode"
+                className="cursor-pointer justify-between gap-2"
+                onClick={() => setMode(isDark ? MODE_LIGHT : MODE_DARK)}
+            >
+                <span className="flex items-center gap-2">
+                    <span className="text-xl">
+                        {isDark ? (
+                            <PiSunDimDuotone
+                                aria-hidden="true"
+                                className="text-amber-400"
+                            />
+                        ) : (
+                            <PiMoonStarsDuotone aria-hidden="true" />
+                        )}
+                    </span>
+                    <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>
+                </span>
+                <Tag className="font-mono text-[10px] uppercase">
+                    {isDark ? 'Dark' : 'Light'}
+                </Tag>
+            </Dropdown.Item>
+            <Dropdown.Item variant="divider" />
             <Dropdown.Item
                 eventKey="Sign Out"
                 className="gap-2 cursor-pointer"

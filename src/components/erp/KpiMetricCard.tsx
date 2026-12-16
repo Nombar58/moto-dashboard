@@ -17,11 +17,12 @@ export interface KpiMetricCardProps {
 }
 
 const TONE_BADGE_CLASSES: Record<KpiTone, string> = {
-    primary: 'bg-primary-subtle text-primary',
-    success: 'bg-success-subtle text-success',
-    warning: 'bg-warning-subtle text-warning',
-    danger: 'bg-error-subtle text-error',
-    neutral: 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-200',
+    primary: 'bg-primary-subtle text-primary ring-1 ring-inset ring-primary/15',
+    success: 'bg-success-subtle text-success ring-1 ring-inset ring-success/20',
+    warning: 'bg-warning-subtle text-warning ring-1 ring-inset ring-warning/20',
+    danger: 'bg-error-subtle text-error ring-1 ring-inset ring-error/20',
+    neutral:
+        'bg-gray-100 text-gray-600 ring-1 ring-inset ring-gray-200/80 dark:bg-gray-700 dark:text-gray-200 dark:ring-gray-600/60',
 }
 
 /**
@@ -41,7 +42,7 @@ export function KpiMetricCard({
     return (
         <div
             className={classNames(
-                'rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800',
+                'rounded-xl border border-gray-200/90 bg-white p-4 shadow-xs transition-all duration-200 hover:border-gray-300 hover:shadow-sm dark:border-gray-700/80 dark:bg-gray-800/90 dark:hover:border-gray-600',
                 className,
             )}
         >

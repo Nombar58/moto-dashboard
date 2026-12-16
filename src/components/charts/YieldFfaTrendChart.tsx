@@ -6,6 +6,7 @@ import type { ApexOptions } from 'apexcharts'
 import { PiTrendUpDuotone } from 'react-icons/pi'
 import type { WeeklyYieldFfaPoint } from '@/lib/domain/dashboards'
 import { formatPctValue } from './format'
+import useApexChartTheme from './useApexChartTheme'
 
 const ReactApexChart = dynamic(() => import('react-apexcharts'), {
     ssr: false,
@@ -20,6 +21,7 @@ export function YieldFfaTrendChart({
     data,
     className,
 }: YieldFfaTrendChartProps) {
+    const chartTheme = useApexChartTheme()
     const categories = useMemo(() => data.map((d) => d.week), [data])
 
     const latest = data.length > 0 ? data[data.length - 1] : null
@@ -44,8 +46,11 @@ export function YieldFfaTrendChart({
                 type: 'line',
                 toolbar: { show: false },
                 zoom: { enabled: false },
+                foreColor: chartTheme.foreColor,
             },
-            colors: ['#004369', '#B45309'],
+            theme: { mode: chartTheme.mode },
+            colors: [chartTheme.palette.primary, chartTheme.palette.warning],
+            grid: { borderColor: chartTheme.gridColor },
             stroke: { width: [2.5, 2.5], curve: 'smooth' },
             markers: { size: 3 },
             dataLabels: { enabled: false },
@@ -73,14 +78,18 @@ export function YieldFfaTrendChart({
                 },
             ],
             tooltip: {
+                theme: chartTheme.mode,
                 y: {
                     formatter: (val: number) =>
                         Number.isFinite(val) ? `${val.toFixed(2)}%` : '—',
                 },
             },
-            legend: { position: 'top' },
+            legend: {
+                position: 'top',
+                labels: { colors: chartTheme.foreColor },
+            },
         }),
-        [categories],
+        [categories, chartTheme],
     )
 
     return (

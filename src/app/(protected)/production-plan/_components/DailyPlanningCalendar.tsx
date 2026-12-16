@@ -516,7 +516,7 @@ export function DailyPlanningCalendar({
                                 type="button"
                                 aria-label="ช่วงก่อนหน้า"
                                 onClick={() => stepPeriod(-1)}
-                                className="inline-flex min-h-9 min-w-9 cursor-pointer touch-manipulation items-center justify-center border-r border-gray-200 px-2.5 py-1.5 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
+                                className="inline-flex min-h-9 min-w-9 cursor-pointer touch-manipulation items-center justify-center border-r border-gray-200 px-2.5 py-1.5 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700"
                             >
                                 <PiCaretLeftDuotone aria-hidden="true" />
                             </button>
@@ -531,7 +531,7 @@ export function DailyPlanningCalendar({
                                 type="button"
                                 aria-label="ช่วงถัดไป"
                                 onClick={() => stepPeriod(1)}
-                                className="inline-flex min-h-9 min-w-9 cursor-pointer touch-manipulation items-center justify-center border-l border-gray-200 px-2.5 py-1.5 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
+                                className="inline-flex min-h-9 min-w-9 cursor-pointer touch-manipulation items-center justify-center border-l border-gray-200 px-2.5 py-1.5 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700"
                             >
                                 <PiCaretRightDuotone aria-hidden="true" />
                             </button>

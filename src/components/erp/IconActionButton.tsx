@@ -25,15 +25,15 @@ export interface IconActionButtonProps {
 
 const TONE_CLASSES: Record<IconActionTone, string> = {
     neutral:
-        'border-gray-200 bg-white text-gray-600 hover:border-primary hover:text-primary hover:bg-primary-subtle dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300',
+        'border-gray-200 bg-white text-gray-600 hover:border-primary hover:text-primary hover:bg-primary-subtle dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:border-primary dark:hover:text-primary',
     primary:
-        'border-primary/20 bg-primary-subtle text-primary hover:bg-primary hover:text-white',
+        'border-primary/20 bg-primary-subtle text-primary hover:bg-primary hover:text-white dark:hover:text-gray-950',
     danger:
-        'border-error/20 bg-error-subtle/60 text-error hover:bg-error hover:text-white',
+        'border-error/20 bg-error-subtle/60 text-error hover:bg-error hover:text-white dark:hover:text-gray-950',
     success:
-        'border-success/20 bg-success-subtle text-success hover:bg-success hover:text-white',
+        'border-success/20 bg-success-subtle text-success hover:bg-success hover:text-white dark:hover:text-gray-950',
     warning:
-        'border-warning/20 bg-warning-subtle text-warning hover:bg-warning hover:text-white',
+        'border-warning/20 bg-warning-subtle text-warning hover:bg-warning hover:text-white dark:hover:text-gray-950',
 }
 
 const SIZE_CONFIG: Record<'default' | 'touch', { cls: string }> = {

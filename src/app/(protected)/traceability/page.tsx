@@ -621,7 +621,7 @@ function TraceabilityExplorerInner() {
                                         m.recommendedDirection,
                                     )
                                 }}
-                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1 font-mono text-xs text-gray-700 transition-colors hover:border-primary hover:bg-primary-subtle hover:text-primary"
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1 font-mono text-xs text-gray-700 transition-colors hover:border-primary hover:bg-primary-subtle hover:text-primary dark:border-gray-700 dark:bg-gray-800/80 dark:text-gray-200 dark:hover:border-primary dark:hover:bg-primary-subtle dark:hover:text-primary"
                             >
                                 <span aria-hidden="true">
                                     {STAGE_META[m.stage].icon}

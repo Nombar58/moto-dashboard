@@ -5,6 +5,8 @@ import Header from '@/components/template/Header'
 import MobileNav from '@/components/template/MobileNav'
 import MobileBottomNav from '@/components/template/MobileBottomNav'
 import SideNavToggle from '@/components/template/SideNavToggle'
+import HeaderBreadcrumb from '@/components/template/HeaderBreadcrumb'
+import ThemeModeToggle from '@/components/template/ThemeModeToggle'
 import UserProfileDropdown from '@/components/template/UserProfileDropdown'
 import LayoutBase from '@/components/template/LayoutBase'
 import { LAYOUT_COLLAPSIBLE_SIDE } from '@/constants/theme.constant'
@@ -20,15 +22,17 @@ const CollapsibleSide = ({ children }: CommonProps) => {
                 <SideNav />
                 <div className="relative flex min-h-screen w-full min-w-0 flex-auto flex-col">
                     <Header
-                        className="shadow-sm dark:shadow-2xl"
+                        className="border-b border-gray-200/80 dark:border-gray-800 shadow-none"
                         headerStart={
                             <>
                                 <MobileNav />
                                 <SideNavToggle />
+                                <HeaderBreadcrumb />
                             </>
                         }
                         headerEnd={
                             <>
+                                <ThemeModeToggle hoverable={false} />
                                 <UserProfileDropdown hoverable={false} />
                             </>
                         }

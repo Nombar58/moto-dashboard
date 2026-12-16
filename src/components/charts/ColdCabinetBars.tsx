@@ -6,6 +6,7 @@ import type { ApexOptions } from 'apexcharts'
 import { PiSnowflakeDuotone } from 'react-icons/pi'
 import type { ColdCabinetSnapshot } from '@/lib/domain/dashboards'
 import { formatKg } from './format'
+import useApexChartTheme from './useApexChartTheme'
 
 const ReactApexChart = dynamic(() => import('react-apexcharts'), {
     ssr: false,
@@ -20,6 +21,7 @@ export function ColdCabinetBars({
     cabinets,
     className,
 }: ColdCabinetBarsProps) {
+    const chartTheme = useApexChartTheme()
     const totalColdKg = cabinets.reduce((s, c) => s + c.currentKg, 0)
     const totalLots = cabinets.reduce((s, c) => s + c.activeLotCount, 0)
     const maxScaleKg = Math.max(
@@ -44,8 +46,11 @@ export function ColdCabinetBars({
             chart: {
                 type: 'bar',
                 toolbar: { show: false },
+                foreColor: chartTheme.foreColor,
             },
-            colors: ['#005B8D'],
+            theme: { mode: chartTheme.mode },
+            colors: [chartTheme.palette.secondary],
+            grid: { borderColor: chartTheme.gridColor },
             plotOptions: {
                 bar: {
                     horizontal: true,
@@ -64,13 +69,14 @@ export function ColdCabinetBars({
                 },
             },
             tooltip: {
+                theme: chartTheme.mode,
                 y: {
                     formatter: (val: number) =>
                         Number.isFinite(val) ? `${formatKg(val)} kg` : '—',
                 },
             },
         }),
-        [categories],
+        [categories, chartTheme],
     )
 
     return (
@@ -128,7 +134,7 @@ export function ColdCabinetBars({
                                         <div className="flex items-center gap-2 min-w-0">
                                             <PiSnowflakeDuotone
                                                 aria-hidden="true"
-                                                className="shrink-0 text-base text-[#005B8D]"
+                                                className="shrink-0 text-base text-[#005B8D] dark:text-sky-400"
                                             />
                                             <span className="font-mono text-xs font-bold text-gray-900 dark:text-gray-100">
                                                 {cab.code}
@@ -159,7 +165,7 @@ export function ColdCabinetBars({
                                             aria-valuenow={cab.currentKg}
                                             aria-valuemin={0}
                                             aria-valuemax={Math.round(maxScaleKg)}
-                                            className="h-full rounded-full bg-[#005B8D] transition-all duration-150"
+                                            className="h-full rounded-full bg-[#005B8D] dark:bg-sky-400 transition-all duration-150"
                                             style={{ width: `${barPct}%` }}
                                         />
                                     </div>

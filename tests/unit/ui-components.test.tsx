@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import '@testing-library/jest-dom/vitest'
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
@@ -18,6 +19,10 @@ import {
     PrintA4Frame,
     FormalA4DocumentSheet,
 } from '@/components/erp'
+import ThemeContext from '@/components/template/Theme/ThemeContext'
+import ThemeModeToggle from '@/components/template/ThemeModeToggle'
+import { themeConfig } from '@/configs/theme.config'
+import type { Theme } from '@/@types/theme'
 
 const pushMock = vi.fn()
 
@@ -85,6 +90,19 @@ describe('ERP Icon-First Component Kit', () => {
             fireEvent.click(btn)
             expect(onClick).not.toHaveBeenCalled()
         })
+
+        it('uses dark:hover:text-gray-950 on primary tone for dark mode contrast', () => {
+            render(
+                <IconActionButton
+                    icon={<PiEyeDuotone />}
+                    label="Inspect Lot"
+                    tone="primary"
+                />,
+            )
+
+            const btn = screen.getByRole('button', { name: 'Inspect Lot' })
+            expect(btn.className).toContain('dark:hover:text-gray-950')
+        })
     })
 
     describe('StatusPill', () => {
@@ -122,6 +140,12 @@ describe('ERP Icon-First Component Kit', () => {
             }
 
             expect(screen.getByText('CS-001')).toBeInTheDocument()
+
+            const inactivePill = screen
+                .getByText('INACTIVE')
+                .closest('[data-testid="status-pill"]')
+            expect(inactivePill?.className).toContain('dark:bg-gray-700/80')
+            expect(inactivePill?.className).toContain('dark:text-gray-300')
         })
     })
 
@@ -330,6 +354,71 @@ describe('ERP Icon-First Component Kit', () => {
             expect(sheet).toHaveClass('print-doc-font', 'font-print')
             expect(toolbar).not.toBeNull()
             expect(sheet?.contains(toolbar)).toBe(false)
+        })
+    })
+
+    describe('ThemeModeToggle', () => {
+        function StatefulThemeHarness() {
+            const [theme, setThemeState] = useState<Theme>({ ...themeConfig })
+            return (
+                <ThemeContext.Provider
+                    value={{
+                        theme,
+                        setTheme: (payload) => {
+                            setThemeState((prev) =>
+                                typeof payload === 'function'
+                                    ? payload(prev)
+                                    : payload,
+                            )
+                        },
+                    }}
+                >
+                    <ThemeModeToggle hoverable={false} />
+                </ThemeContext.Provider>
+            )
+        }
+
+        it('toggles light -> dark -> light and updates root classes, CSS vars, and colorScheme', () => {
+            document.documentElement.className = 'light'
+            document.documentElement.style.cssText = ''
+
+            render(<StatefulThemeHarness />)
+
+            const toDarkBtn = screen.getByRole('button', {
+                name: 'Switch to Dark Mode',
+            })
+            expect(toDarkBtn).toHaveAttribute('aria-pressed', 'false')
+
+            fireEvent.click(toDarkBtn)
+
+            expect(document.documentElement.classList.contains('dark')).toBe(
+                true,
+            )
+            expect(document.documentElement.classList.contains('light')).toBe(
+                false,
+            )
+            expect(
+                document.documentElement.style.getPropertyValue('--primary'),
+            ).toBe('#38BDF8')
+            expect(document.documentElement.style.colorScheme).toBe('dark')
+
+            const toLightBtn = screen.getByRole('button', {
+                name: 'Switch to Light Mode',
+            })
+            expect(toLightBtn).toHaveAttribute('aria-pressed', 'true')
+
+            fireEvent.click(toLightBtn)
+
+            expect(document.documentElement.classList.contains('light')).toBe(
+                true,
+            )
+            expect(document.documentElement.classList.contains('dark')).toBe(
+                false,
+            )
+            expect(
+                document.documentElement.style.getPropertyValue('--primary'),
+            ).toBe('#004369')
+            expect(document.documentElement.style.colorScheme).toBe('light')
         })
     })
 })

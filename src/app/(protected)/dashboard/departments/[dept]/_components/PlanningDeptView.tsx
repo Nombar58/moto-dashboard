@@ -17,6 +17,7 @@ import {
 import Table from '@/components/ui/Table'
 import { KpiMetricCard, StatusPill } from '@/components/erp'
 import { formatKg, formatPctValue } from '@/components/charts/format'
+import useApexChartTheme from '@/components/charts/useApexChartTheme'
 import type { PlanningDepartmentDashboardDto } from '@/lib/domain/dashboards'
 
 const ReactApexChart = dynamic(() => import('react-apexcharts'), {
@@ -30,6 +31,7 @@ export interface PlanningDeptViewProps {
 }
 
 export function PlanningDeptView({ data }: PlanningDeptViewProps) {
+    const chartTheme = useApexChartTheme()
     const { kpis, planVsActualSeries, shortageHorizons, procurementAllocation } =
         data
 
@@ -60,8 +62,19 @@ export function PlanningDeptView({ data }: PlanningDeptViewProps) {
     )
     const chartOptions = useMemo<ApexOptions>(
         () => ({
-            chart: { type: 'bar', toolbar: { show: false } },
-            colors: ['#004369', '#15803D', '#005B8D', '#B45309'],
+            chart: {
+                type: 'bar',
+                toolbar: { show: false },
+                foreColor: chartTheme.foreColor,
+            },
+            theme: { mode: chartTheme.mode },
+            colors: [
+                chartTheme.palette.primary,
+                chartTheme.palette.success,
+                chartTheme.palette.secondary,
+                chartTheme.palette.warning,
+            ],
+            grid: { borderColor: chartTheme.gridColor },
             plotOptions: {
                 bar: {
                     horizontal: false,
@@ -79,14 +92,18 @@ export function PlanningDeptView({ data }: PlanningDeptViewProps) {
                 },
             },
             tooltip: {
+                theme: chartTheme.mode,
                 y: {
                     formatter: (val: number) =>
                         Number.isFinite(val) ? `${formatKg(val)} kg` : '—',
                 },
             },
-            legend: { position: 'top' },
+            legend: {
+                position: 'top',
+                labels: { colors: chartTheme.foreColor },
+            },
         }),
-        [categories],
+        [categories, chartTheme],
     )
 
     const planVsActualValue =

@@ -21,6 +21,7 @@ import {
     IconActionButton,
     StatusPill,
 } from '@/components/erp'
+import useApexChartTheme from '@/components/charts/useApexChartTheme'
 import {
     extractApiErrorMessage,
     formatPct,
@@ -62,6 +63,7 @@ export function AnalyticsSpecsTab({
     onCloseAuditDialog,
     onSetAuditSubmitting,
 }: AnalyticsSpecsTabProps) {
+    const chartTheme = useApexChartTheme()
     const [drawerOpen, setDrawerOpen] = useState(false)
     const [editingSpec, setEditingSpec] = useState<QaSpecRow | null>(null)
     const [specCodeInput, setSpecCodeInput] = useState<'FG-OIL' | 'CK-MOIST'>(
@@ -109,8 +111,11 @@ export function AnalyticsSpecsTab({
                 type: 'line',
                 toolbar: { show: false },
                 zoom: { enabled: false },
+                foreColor: chartTheme.foreColor,
             },
-            colors: ['#004369', '#D97706'],
+            theme: { mode: chartTheme.mode },
+            colors: [chartTheme.palette.primary, chartTheme.palette.warning],
+            grid: { borderColor: chartTheme.gridColor },
             stroke: { width: 2.5, curve: 'smooth' },
             dataLabels: { enabled: false },
             xaxis: { categories: weekCategories },
@@ -121,9 +126,13 @@ export function AnalyticsSpecsTab({
                         Number.isFinite(val) ? `${val.toFixed(2)}%` : '',
                 },
             },
-            legend: { position: 'top' },
+            tooltip: { theme: chartTheme.mode },
+            legend: {
+                position: 'top',
+                labels: { colors: chartTheme.foreColor },
+            },
         }),
-        [weekCategories],
+        [weekCategories, chartTheme],
     )
 
     const moistureChartOptions = useMemo<ApexOptions>(
@@ -132,8 +141,11 @@ export function AnalyticsSpecsTab({
                 type: 'area',
                 toolbar: { show: false },
                 zoom: { enabled: false },
+                foreColor: chartTheme.foreColor,
             },
-            colors: ['#059669'],
+            theme: { mode: chartTheme.mode },
+            colors: [chartTheme.palette.success],
+            grid: { borderColor: chartTheme.gridColor },
             stroke: { width: 2.5, curve: 'smooth' },
             fill: {
                 type: 'gradient',
@@ -148,9 +160,13 @@ export function AnalyticsSpecsTab({
                         Number.isFinite(val) ? `${val.toFixed(1)}%` : '',
                 },
             },
-            legend: { position: 'top' },
+            tooltip: { theme: chartTheme.mode },
+            legend: {
+                position: 'top',
+                labels: { colors: chartTheme.foreColor },
+            },
         }),
-        [weekCategories],
+        [weekCategories, chartTheme],
     )
 
     const openCreateSpec = () => {

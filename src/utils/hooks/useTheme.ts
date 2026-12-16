@@ -36,6 +36,11 @@ const useTheme = <T>(selector: (state: UseThemeReturnType) => T): T => {
             const isEnabled = mode === MODE_DARK
             root.classList.remove(isEnabled ? MODE_LIGHT : MODE_DARK)
             root.classList.add(isEnabled ? MODE_DARK : MODE_LIGHT)
+            applyTheme(
+                context.theme.themeSchema || 'default',
+                mode,
+                presetThemeSchemaConfig,
+            )
         },
         setSideNavCollapse: (sideNavCollapse: boolean) => {
             context.setTheme((prevTheme) => ({

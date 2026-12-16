@@ -597,7 +597,7 @@ export function CoaTab({
                 </div>
 
                 {pendingCoaDeliveries.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-gray-200 py-4 text-center text-xs text-gray-500">
+                    <div className="rounded-lg border border-dashed border-gray-200 py-4 text-center text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
                         All recorded deliveries have an issued COA.
                     </div>
                 ) : (

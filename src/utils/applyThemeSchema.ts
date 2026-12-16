@@ -36,6 +36,8 @@ const applyTheme = (
 
             root.style.setProperty(property, themeObject[property])
         })
+
+        root.style.colorScheme = mode
     }
 }
 
