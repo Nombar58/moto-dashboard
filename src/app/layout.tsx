@@ -1,4 +1,3 @@
-import { Mulish, Noto_Sans_Thai, Source_Code_Pro } from 'next/font/google'
 import { cookies } from 'next/headers'
 import AuthProvider from '@/components/auth/AuthProvider'
 import ThemeProvider from '@/components/template/Theme/ThemeProvider'
@@ -10,27 +9,6 @@ import { getNavigation } from '@/server/actions/navigation/getNavigation'
 import { getTheme } from '@/server/actions/theme'
 import type { ReactNode } from 'react'
 import '@/assets/styles/app.css'
-
-const mulish = Mulish({
-    subsets: ['latin'],
-    weight: ['600', '700'],
-    variable: '--font-mulish',
-    display: 'swap',
-})
-
-const notoSansThai = Noto_Sans_Thai({
-    subsets: ['thai', 'latin'],
-    weight: ['400', '500', '600', '700'],
-    variable: '--font-noto-sans-thai',
-    display: 'swap',
-})
-
-const sourceCodePro = Source_Code_Pro({
-    subsets: ['latin'],
-    weight: ['500', '600'],
-    variable: '--font-source-code-pro',
-    display: 'swap',
-})
 
 export const metadata = {
     ...pageMetaConfig,
@@ -52,10 +30,23 @@ export default async function RootLayout({
     return (
         <AuthProvider session={session}>
             <html
-                className={`${theme.mode === 'dark' ? 'dark' : 'light'} ${mulish.variable} ${notoSansThai.variable} ${sourceCodePro.variable}`}
+                className={theme.mode === 'dark' ? 'dark' : 'light'}
                 dir={theme.direction}
                 suppressHydrationWarning
             >
+                <head>
+                    <link rel="preconnect" href="https://fonts.googleapis.com" />
+                    <link
+                        rel="preconnect"
+                        href="https://fonts.gstatic.com"
+                        crossOrigin="anonymous"
+                    />
+                    {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+                    <link
+                        rel="stylesheet"
+                        href="https://fonts.googleapis.com/css2?family=Mulish:wght@600;700&family=Noto+Sans+Thai:wght@400;500;600;700&family=Source+Code+Pro:wght@500;600&display=swap"
+                    />
+                </head>
                 <body suppressHydrationWarning>
                     <ThemeProvider theme={theme}>
                         <NavigationProvider navigationTree={navigationTree}>
