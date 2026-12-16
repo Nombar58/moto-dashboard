@@ -5,8 +5,12 @@ const pageMeta: Metadata = {
     description:
         'MOTO Factory Management — Tallow & Crackling ERP & Strict End-to-End FIFO Traceability',
     icons: {
-        icon: '/img/logo/moto-logo.png',
-        apple: '/img/logo/moto-logo.png',
+        icon: [
+            { url: '/favicon.ico?v=2', sizes: 'any' },
+            { url: '/img/logo/moto-logo.png?v=2', type: 'image/png' },
+        ],
+        shortcut: '/favicon.ico?v=2',
+        apple: '/img/logo/moto-logo.png?v=2',
     },
 }
 
