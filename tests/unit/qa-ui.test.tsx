@@ -224,9 +224,11 @@ function buildFetchMock(options?: {
             issuedAt: '2026-12-10T11:00:00.000Z',
             status: 'ISSUED',
             company: {
-                name: 'MOTO-FOOD CO., LTD.',
-                subtitle: 'Tallow & Crackling Manufacturing · Quality Assurance',
-                address: 'Thailand',
+                name: 'MOTO FOODS CO.,LTD.',
+                subtitle: 'E-Mail : admin@moto-food.com',
+                address:
+                    '225/1 Moo 3 Nong Bua Sala, Mueang Nakhon Ratchasima, Nakhon Ratchasima 30000',
+                email: 'admin@moto-food.com',
             },
             customer: {
                 code: 'CUS-001',
@@ -239,7 +241,7 @@ function buildFetchMock(options?: {
             },
             product: {
                 sku: 'TALLOW-A',
-                name: 'Beef Tallow A',
+                name: 'Beef Tallow (Regular grade)',
                 description: null,
             },
             references: {
@@ -253,6 +255,9 @@ function buildFetchMock(options?: {
                 ckLotNo: null,
                 packageNos: ['PKG-261210-01'],
                 totalNetKg: 1000,
+                mfgDate: '2026-12-08T10:00:00.000Z',
+                bbfDate: '2027-06-08T10:00:00.000Z',
+                testDate: '2026-12-10T11:00:00.000Z',
             },
             spec: {
                 specCode: 'FG-OIL',
@@ -264,10 +269,34 @@ function buildFetchMock(options?: {
             },
             testRows: [
                 {
-                    parameter: 'Free Fatty Acid (%FFA)',
+                    parameter: 'Appearance',
+                    method: 'Visual Inspection',
+                    specLimit: 'Yellow to light yellow fat/oil',
+                    result: 'Conforms',
+                    unit: '-',
+                    status: 'PASS',
+                },
+                {
+                    parameter: 'Odor',
+                    method: 'Organoleptic Inspection',
+                    specLimit: 'Characteristic beef tallow odor',
+                    result: 'Conforms',
+                    unit: '-',
+                    status: 'PASS',
+                },
+                {
+                    parameter: 'Moisture',
+                    method: 'AOCS Ca 2c-25 (Gravimetric)',
+                    specLimit: '≤ 1.0',
+                    result: '0.14',
+                    unit: '%',
+                    status: 'PASS',
+                },
+                {
+                    parameter: 'Free fatty acid (as oleic acid)',
                     method: 'AOCS Ca 5a-40 (Titration)',
-                    specLimit: '<= 0.50%',
-                    result: '0.42%',
+                    specLimit: '≤ 5.0',
+                    result: '0.42',
                     unit: '%',
                     status: 'PASS',
                 },
@@ -277,7 +306,9 @@ function buildFetchMock(options?: {
                 issuedByName: 'QA Lead',
                 issuedByEmail: 'qa@motofood.co.th',
                 inspectorTitle: 'Issued / Tested By (QA Inspector)',
-                qaManagerTitle: 'Approved By (QA Manager)',
+                approvedByName: '(Miss Phornthip Saetan)',
+                qaManagerTitle: 'QA/QC Manager',
+                signatureUrl: '/img/coa/signature-qa-manager.png',
             },
         },
     }
@@ -389,12 +420,23 @@ describe('QaPage UI', () => {
         fireEvent.click(screen.getByLabelText('Print A4 COA COA-261210-01'))
         await waitFor(() => {
             expect(
-                screen.getByText('CERTIFICATE OF ANALYSIS · COA-261210-01'),
+                screen.getByText('CERTIFICATE OF ANALYSIS (COA)'),
             ).toBeInTheDocument()
-            expect(screen.getByText('PO-9001')).toBeInTheDocument()
+            expect(screen.getByText('No. COA-261210-01')).toBeInTheDocument()
+            expect(screen.getByText('MOTO FOODS CO.,LTD.')).toBeInTheDocument()
+            expect(screen.getByText('Analytical results')).toBeInTheDocument()
             expect(
-                screen.getByText('Approved By (QA Manager)'),
+                screen.getByText('Free fatty acid (as oleic acid)'),
             ).toBeInTheDocument()
+            expect(
+                screen.getByText(
+                    /The above product complies with the customer specification\./,
+                ),
+            ).toBeInTheDocument()
+            expect(
+                screen.getByText('(Miss Phornthip Saetan)'),
+            ).toBeInTheDocument()
+            expect(screen.getByText('QA/QC Manager')).toBeInTheDocument()
         })
     })
 

@@ -200,6 +200,7 @@ export interface PrintableCoaData {
         name: string
         subtitle: string
         address: string
+        email?: string
     }
     customer: {
         code: string
@@ -226,6 +227,9 @@ export interface PrintableCoaData {
         ckLotNo: string | null
         packageNos: string[]
         totalNetKg: number | null
+        mfgDate?: string | null
+        bbfDate?: string | null
+        testDate?: string | null
     }
     spec: {
         specCode: string
@@ -248,7 +252,9 @@ export interface PrintableCoaData {
         issuedByName: string
         issuedByEmail: string | null
         inspectorTitle: string
+        approvedByName?: string
         qaManagerTitle: string
+        signatureUrl?: string
     }
 }
 
@@ -408,6 +414,16 @@ export function formatDateIsoDisplay(
     if (Number.isNaN(d.getTime())) return '—'
     const { year, month, day } = extractBangkokParts(d)
     return `${year}-${month}-${day}`
+}
+
+export function formatDateSlashDisplay(
+    value: string | null | undefined,
+): string {
+    if (!value) return '—'
+    const d = new Date(value)
+    if (Number.isNaN(d.getTime())) return '—'
+    const { year, month, day } = extractBangkokParts(d)
+    return `${day}/${month}/${year}`
 }
 
 export function toDateTimeLocalValue(value?: string | Date | null): string {

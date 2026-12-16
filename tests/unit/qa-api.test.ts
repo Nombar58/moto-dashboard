@@ -1546,8 +1546,23 @@ describe('QA & COA API endpoints', () => {
             expect(printBody.data.references.packageNos).toContain(
                 'PKG-261210-01',
             )
-            expect(printBody.data.testRows).toHaveLength(2)
+            expect(printBody.data.company.name).toBe('MOTO FOODS CO.,LTD.')
+            expect(printBody.data.references.mfgDate).toBeTruthy()
+            expect(printBody.data.references.bbfDate).toBeTruthy()
+            expect(printBody.data.testRows).toHaveLength(4)
+            expect(
+                printBody.data.testRows.map((r: { parameter: string }) => r.parameter),
+            ).toEqual([
+                'Appearance',
+                'Odor',
+                'Moisture',
+                'Free fatty acid (as oleic acid)',
+            ])
             expect(printBody.data.overallResult).toBe('PASS')
+            expect(printBody.data.signOff.approvedByName).toBe(
+                '(Miss Phornthip Saetan)',
+            )
+            expect(printBody.data.signOff.qaManagerTitle).toBe('QA/QC Manager')
 
             // PATCH COA manual override with audit reason
             const patchCoaRes = await patchCoaHandler(

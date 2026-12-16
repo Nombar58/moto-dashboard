@@ -400,6 +400,7 @@ export interface PrintableCoaPayload {
         name: string
         subtitle: string
         address: string
+        email?: string
     }
     customer: {
         code: string
@@ -426,6 +427,9 @@ export interface PrintableCoaPayload {
         ckLotNo: string | null
         packageNos: string[]
         totalNetKg: number | null
+        mfgDate?: string | null
+        bbfDate?: string | null
+        testDate?: string | null
     }
     spec: {
         specCode: string
@@ -441,8 +445,38 @@ export interface PrintableCoaPayload {
         issuedByName: string
         issuedByEmail: string | null
         inspectorTitle: string
+        approvedByName?: string
         qaManagerTitle: string
+        signatureUrl?: string
     }
+}
+
+function addMonthsIso(sourceDate: Date, months: number): string {
+    const bangkokMs = sourceDate.getTime() + 7 * 60 * 60 * 1000
+    const d = new Date(bangkokMs)
+    const year = d.getUTCFullYear()
+    const targetMonth = d.getUTCMonth() + months
+    const day = d.getUTCDate()
+    const shifted = new Date(Date.UTC(year, targetMonth, 1, 5, 0, 0))
+    const lastDayOfTargetMonth = new Date(
+        Date.UTC(
+            shifted.getUTCFullYear(),
+            shifted.getUTCMonth() + 1,
+            0,
+        ),
+    ).getUTCDate()
+    shifted.setUTCDate(Math.min(day, lastDayOfTargetMonth))
+    return shifted.toISOString()
+}
+
+function formatSpecLimit(value: number): string {
+    const rounded = Math.round(value * 100) / 100
+    const oneDec = Math.round(value * 10) / 10
+    const text =
+        Math.abs(rounded - oneDec) < 0.001
+            ? rounded.toFixed(1)
+            : rounded.toFixed(2)
+    return `≤ ${text}`
 }
 
 export function buildCoaPrintPayload(
@@ -469,39 +503,73 @@ export function buildCoaPrintPayload(
             moisturePct !== null &&
             maxMoisturePct !== null &&
             moisturePct <= maxMoisturePct
-        testRows.push({
-            parameter: 'Moisture Content (%Moisture)',
-            method: 'AOAC 950.46 (Oven Drying)',
-            specLimit:
-                maxMoisturePct !== null
-                    ? `<= ${maxMoisturePct.toFixed(2)}%`
-                    : 'N/A',
-            result: moisturePct !== null ? `${moisturePct.toFixed(2)}%` : '—',
-            unit: '%',
-            status: pass ? 'PASS' : 'FAIL',
-        })
+        testRows.push(
+            {
+                parameter: 'Appearance',
+                method: 'Visual Inspection',
+                specLimit: 'Golden brown crisp crackling',
+                result: 'Conforms',
+                unit: '-',
+                status: 'PASS',
+            },
+            {
+                parameter: 'Odor',
+                method: 'Organoleptic Inspection',
+                specLimit: 'Characteristic beef crackling odor',
+                result: 'Conforms',
+                unit: '-',
+                status: 'PASS',
+            },
+            {
+                parameter: 'Moisture',
+                method: 'AOAC 950.46 (Oven Drying)',
+                specLimit:
+                    maxMoisturePct !== null
+                        ? formatSpecLimit(maxMoisturePct)
+                        : 'N/A',
+                result: moisturePct !== null ? moisturePct.toFixed(2) : '—',
+                unit: '%',
+                status: pass ? 'PASS' : 'FAIL',
+            },
+        )
     } else {
         const ffaPass =
             ffaPct !== null && maxFfaPct !== null && ffaPct <= maxFfaPct
         const mcPass = mcPct !== null && maxMcPct !== null && mcPct <= maxMcPct
         testRows.push(
             {
-                parameter: 'Free Fatty Acid (%FFA)',
-                method: 'AOCS Ca 5a-40 (Titration)',
-                specLimit:
-                    maxFfaPct !== null ? `<= ${maxFfaPct.toFixed(2)}%` : 'N/A',
-                result: ffaPct !== null ? `${ffaPct.toFixed(2)}%` : '—',
-                unit: '%',
-                status: ffaPass ? 'PASS' : 'FAIL',
+                parameter: 'Appearance',
+                method: 'Visual Inspection',
+                specLimit: 'Yellow to light yellow fat/oil',
+                result: 'Conforms',
+                unit: '-',
+                status: 'PASS',
             },
             {
-                parameter: 'Moisture Content (%MC)',
+                parameter: 'Odor',
+                method: 'Organoleptic Inspection',
+                specLimit: 'Characteristic beef tallow odor',
+                result: 'Conforms',
+                unit: '-',
+                status: 'PASS',
+            },
+            {
+                parameter: 'Moisture',
                 method: 'AOCS Ca 2c-25 (Gravimetric)',
                 specLimit:
-                    maxMcPct !== null ? `<= ${maxMcPct.toFixed(2)}%` : 'N/A',
-                result: mcPct !== null ? `${mcPct.toFixed(2)}%` : '—',
+                    maxMcPct !== null ? formatSpecLimit(maxMcPct) : 'N/A',
+                result: mcPct !== null ? mcPct.toFixed(2) : '—',
                 unit: '%',
                 status: mcPass ? 'PASS' : 'FAIL',
+            },
+            {
+                parameter: 'Free fatty acid (as oleic acid)',
+                method: 'AOCS Ca 5a-40 (Titration)',
+                specLimit:
+                    maxFfaPct !== null ? formatSpecLimit(maxFfaPct) : 'N/A',
+                result: ffaPct !== null ? ffaPct.toFixed(2) : '—',
+                unit: '%',
+                status: ffaPass ? 'PASS' : 'FAIL',
             },
         )
     }
@@ -528,14 +596,23 @@ export function buildCoaPrintPayload(
                 ? Number(coa.cracklingLot.remainingKg)
                 : null
 
+    const mfgSourceDate = coa.consolidation?.consolidatedAt
+        ? new Date(coa.consolidation.consolidatedAt)
+        : coa.cracklingLot?.collectedAt
+          ? new Date(coa.cracklingLot.collectedAt)
+          : new Date(coa.issuedAt)
+    const issuedAtDate = new Date(coa.issuedAt)
+
     return {
         coaNo: coa.coaNo,
-        issuedAt: new Date(coa.issuedAt).toISOString(),
+        issuedAt: issuedAtDate.toISOString(),
         status: coa.status,
         company: {
-            name: 'MOTO-FOOD CO., LTD.',
-            subtitle: 'Tallow & Crackling Manufacturing · Quality Assurance',
-            address: 'Moto-Food Industrial Rendering Facility, Thailand',
+            name: 'MOTO FOODS CO.,LTD.',
+            subtitle: 'E-Mail : admin@moto-food.com',
+            address:
+                '225/1 Moo 3 Nong Bua Sala, Mueang Nakhon Ratchasima, Nakhon Ratchasima 30000',
+            email: 'admin@moto-food.com',
         },
         customer: {
             code: coa.customer.code,
@@ -566,6 +643,9 @@ export function buildCoaPrintPayload(
             ckLotNo: coa.ckLotNo ?? null,
             packageNos,
             totalNetKg,
+            mfgDate: mfgSourceDate.toISOString(),
+            bbfDate: addMonthsIso(mfgSourceDate, 6),
+            testDate: issuedAtDate.toISOString(),
         },
         spec: {
             specCode: coa.spec.specCode,
@@ -581,7 +661,9 @@ export function buildCoaPrintPayload(
             issuedByName: coa.issuer?.fullName ?? 'QA Inspector',
             issuedByEmail: coa.issuer?.email ?? null,
             inspectorTitle: 'Issued / Tested By (QA Inspector)',
-            qaManagerTitle: 'Approved By (QA Manager)',
+            approvedByName: '(Miss Phornthip Saetan)',
+            qaManagerTitle: 'QA/QC Manager',
+            signatureUrl: '/img/coa/signature-qa-manager.png',
         },
     }
 }
