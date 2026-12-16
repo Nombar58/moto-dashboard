@@ -35,7 +35,6 @@ export async function GET(req: Request) {
             requisitions,
             unputawayCount,
             fgUninspected,
-            clUninspected,
             ckUninspected,
             pendingCoaCount,
             urgentSoCount,
@@ -64,20 +63,13 @@ export async function GET(req: Request) {
                   })
                 : Promise.resolve([]),
             canQa
-                ? prisma.consolidation.findMany({
-                      where: { remainingKg: { gt: 0 } },
-                      select: { clLotNo: true },
-                  })
-                : Promise.resolve([]),
-            canQa
                 ? prisma.cracklingLot.findMany({
-                      where: { remainingKg: { gt: 0 } },
                       select: { ckLotNo: true },
                   })
                 : Promise.resolve([]),
             canQa
                 ? prisma.delivery.count({
-                      where: { coaCertificates: { none: {} } },
+                      where: { coaCertificates: { none: { status: { not: 'VOID' } } } },
                   })
                 : Promise.resolve(0),
             canPurchase
@@ -140,11 +132,6 @@ export async function GET(req: Request) {
                     .filter((i) => i.stage === 'POST_PRODUCTION')
                     .map((i) => i.lotNo),
             )
-            const clInspectedSet = new Set(
-                inspectedLots
-                    .filter((i) => i.stage === 'POST_CONSOLIDATION')
-                    .map((i) => i.lotNo),
-            )
             const ckInspectedSet = new Set(
                 inspectedLots
                     .filter((i) => i.stage === 'CRACKLING')
@@ -152,10 +139,9 @@ export async function GET(req: Request) {
             )
 
             const pendingQaCount =
-                fgUninspected.filter((fg) => !fgInspectedSet.has(fg.batchNo))
-                    .length +
-                clUninspected.filter((cl) => !clInspectedSet.has(cl.clLotNo))
-                    .length +
+                fgUninspected.filter(
+                    (fg) => !fgInspectedSet.has(`FG-${fg.batchNo}`),
+                ).length +
                 ckUninspected.filter((ck) => !ckInspectedSet.has(ck.ckLotNo))
                     .length
 
