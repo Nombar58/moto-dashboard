@@ -14,7 +14,6 @@ import {
     PiShoppingCartSimpleDuotone,
     PiTrashDuotone,
     PiTruckDuotone,
-    PiXDuotone,
 } from 'react-icons/pi'
 import Alert from '@/components/ui/Alert'
 import Button from '@/components/ui/Button'
@@ -27,9 +26,9 @@ import {
     AuditReasonDialog,
     CrudSlideDrawer,
     ErpDataTable,
+    FormalA4DocumentSheet,
     IconActionButton,
     KpiMetricCard,
-    PrintA4Frame,
     StatusPill,
     type StatusPillType,
 } from '@/components/erp'
@@ -200,6 +199,25 @@ function formatDateIso(value: string | null | undefined): string {
         return '—'
     }
     return d.toISOString().slice(0, 10)
+}
+
+function formatDateSlash(value: string | null | undefined): string {
+    if (!value) {
+        return '—'
+    }
+    const d = new Date(value)
+    if (Number.isNaN(d.getTime())) {
+        return '—'
+    }
+    const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Bangkok',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).formatToParts(d)
+    const get = (t: Intl.DateTimeFormatPartTypes) =>
+        parts.find((p) => p.type === t)?.value ?? '00'
+    return `${get('day')}/${get('month')}/${get('year')}`
 }
 
 function toDateInputValue(value: string | null | undefined): string {
@@ -2069,230 +2087,195 @@ export default function PurchasePage() {
                     role="dialog"
                     aria-modal="true"
                     aria-label={`Sales Order Confirmation ${printingSo.soNumber}`}
-                    className="fixed inset-0 z-50 overflow-y-auto bg-gray-900/60 p-4 print:static print:inset-auto print:overflow-visible print:bg-white print:p-0"
+                    className="fixed inset-0 z-50 overflow-y-auto bg-gray-900/60 p-3 sm:p-4 print:static print:inset-auto print:overflow-visible print:bg-white print:p-0"
                 >
-                    <PrintA4Frame
-                        docTitle={`SALES ORDER CONFIRMATION · ${printingSo.soNumber}`}
-                        subtitle="MOTO-FOOD CO., LTD. · Tallow & Crackling ERP"
-                        actions={
-                            <IconActionButton
-                                icon={<PiXDuotone />}
-                                label="Close Print Preview"
-                                tone="neutral"
-                                onClick={() => setPrintingSo(null)}
-                            />
-                        }
+                    <FormalA4DocumentSheet
+                        previewTitle={`SO Print Preview · ${printingSo.soNumber}`}
+                        docTitle="SALES ORDER CONFIRMATION (SO)"
+                        docNo={printingSo.soNumber}
+                        onClose={() => setPrintingSo(null)}
                     >
-                        <div className="space-y-5 text-xs text-gray-800">
-                            <div className="grid grid-cols-1 gap-4 rounded-lg border border-gray-200 p-4 sm:grid-cols-2 print:grid-cols-2">
-                                <div>
-                                    <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
-                                        Customer
-                                    </div>
-                                    <div className="mt-1 font-mono text-sm font-bold text-gray-900">
-                                        {printingSo.customerCode}
-                                    </div>
-                                    <div className="font-semibold text-gray-900">
-                                        {printingSo.customer?.name ?? '—'}
-                                    </div>
-                                    {printingSo.customer?.taxId && (
-                                        <div className="font-mono text-[11px] tabular-nums text-gray-600">
-                                            Tax ID: {printingSo.customer.taxId}
-                                        </div>
-                                    )}
-                                    {printingSo.customer?.address && (
-                                        <div className="mt-1 text-gray-600">
-                                            {printingSo.customer.address}
-                                        </div>
-                                    )}
-                                    {(printingSo.customer?.contactName ||
-                                        printingSo.customer?.phone) && (
-                                        <div className="mt-1 text-gray-600">
-                                            {printingSo.customer?.contactName ??
-                                                ''}{' '}
-                                            {printingSo.customer?.phone
-                                                ? `· ${printingSo.customer.phone}`
-                                                : ''}
-                                        </div>
-                                    )}
-                                </div>
+                        {/* Metadata Key-Value Section */}
+                        <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-1 text-[13px] leading-relaxed sm:grid-cols-[215px_1fr] print:grid-cols-[215px_1fr]">
+                            <dt className="text-gray-900">Customer name :</dt>
+                            <dd className="text-black">
+                                {printingSo.customer?.name ??
+                                    printingSo.customerCode}
+                                {printingSo.customer?.taxId
+                                    ? ` (Tax ID: ${printingSo.customer.taxId})`
+                                    : ''}
+                            </dd>
 
-                                <div className="space-y-1.5 text-right font-mono tabular-nums">
-                                    <div>
-                                        <span className="text-gray-500">
-                                            SO Number:{' '}
-                                        </span>
-                                        <span className="font-bold text-gray-900">
-                                            {printingSo.soNumber}
-                                        </span>
-                                    </div>
-                                    <div>
-                                        <span className="text-gray-500">
-                                            Order Date:{' '}
-                                        </span>
-                                        <span>
-                                            {formatDateIso(
-                                                printingSo.orderDate,
-                                            )}
-                                        </span>
-                                    </div>
-                                    <div>
-                                        <span className="text-gray-500">
-                                            Target Delivery:{' '}
-                                        </span>
-                                        <span>
-                                            {formatDateIso(
-                                                printingSo.targetDeliveryDate,
-                                            )}
-                                        </span>
-                                    </div>
-                                    <div>
-                                        <span className="text-gray-500">
-                                            Customer PO:{' '}
-                                        </span>
-                                        <span>
-                                            {printingSo.customerPoRef ?? '—'}
-                                        </span>
-                                    </div>
-                                    <div>
-                                        <span className="text-gray-500">
-                                            Status:{' '}
-                                        </span>
-                                        <span className="font-bold">
-                                            {printingSo.status}
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
+                            <dt className="text-gray-900">Customer code :</dt>
+                            <dd className="text-black">
+                                {printingSo.customerCode}
+                            </dd>
+
+                            {printingSo.customer?.address && (
+                                <>
+                                    <dt className="text-gray-900">Address :</dt>
+                                    <dd className="text-black">
+                                        {printingSo.customer.address}
+                                    </dd>
+                                </>
+                            )}
+
+                            {(printingSo.customer?.contactName ||
+                                printingSo.customer?.phone) && (
+                                <>
+                                    <dt className="text-gray-900">Contact :</dt>
+                                    <dd className="text-black">
+                                        {[
+                                            printingSo.customer?.contactName,
+                                            printingSo.customer?.phone,
+                                        ]
+                                            .filter(Boolean)
+                                            .join(' · ')}
+                                    </dd>
+                                </>
+                            )}
+
+                            <dt className="text-gray-900">Order date :</dt>
+                            <dd className="tabular-nums text-black">
+                                {formatDateSlash(printingSo.orderDate)}
+                            </dd>
+
+                            <dt className="text-gray-900">
+                                Target delivery date :
+                            </dt>
+                            <dd className="tabular-nums text-black">
+                                {formatDateSlash(printingSo.targetDeliveryDate)}
+                            </dd>
+
+                            <dt className="text-gray-900">Customer PO :</dt>
+                            <dd className="text-black">
+                                {printingSo.customerPoRef ?? '—'}
+                            </dd>
+
+                            <dt className="text-gray-900">Status :</dt>
+                            <dd className="text-black">{printingSo.status}</dd>
+                        </dl>
+
+                        {/* Order Lines Table */}
+                        <div className="mt-6">
+                            <h4 className="mb-2 text-[13px] font-bold underline underline-offset-2">
+                                Order details
+                            </h4>
 
                             <div className="overflow-x-auto">
-                            <table className="w-full min-w-[560px] border-collapse border border-gray-300 text-xs">
-                                <thead>
-                                    <tr className="bg-gray-100 text-left">
-                                        <th className="border border-gray-300 px-3 py-2">
-                                            #
-                                        </th>
-                                        <th className="border border-gray-300 px-3 py-2">
-                                            Product SKU
-                                        </th>
-                                        <th className="border border-gray-300 px-3 py-2">
-                                            Description
-                                        </th>
-                                        <th className="border border-gray-300 px-3 py-2 text-right">
-                                            Qty (kg)
-                                        </th>
-                                        <th className="border border-gray-300 px-3 py-2 text-right">
-                                            Unit Price (THB)
-                                        </th>
-                                        <th className="border border-gray-300 px-3 py-2 text-right">
-                                            Amount (THB)
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {printingSo.lines.map((line, idx) => {
-                                        const kg = Number(line.kg ?? 0)
-                                        const price = Number(
-                                            line.unitPrice ?? 0,
-                                        )
-                                        const amount = kg * price
-                                        return (
-                                            <tr key={`${line.productSku}-${idx}`}>
-                                                <td className="border border-gray-300 px-3 py-2 font-mono tabular-nums">
-                                                    {idx + 1}
-                                                </td>
-                                                <td className="border border-gray-300 px-3 py-2 font-mono font-semibold">
-                                                    {line.productSku}
-                                                </td>
-                                                <td className="border border-gray-300 px-3 py-2">
-                                                    {line.product?.name ??
-                                                        line.productSku}
-                                                </td>
-                                                <td className="border border-gray-300 px-3 py-2 text-right font-mono tabular-nums">
-                                                    {formatKg(kg)}
-                                                </td>
-                                                <td className="border border-gray-300 px-3 py-2 text-right font-mono tabular-nums">
-                                                    {formatMoney(price)}
-                                                </td>
-                                                <td className="border border-gray-300 px-3 py-2 text-right font-mono font-semibold tabular-nums">
-                                                    {formatMoney(amount)}
-                                                </td>
-                                            </tr>
-                                        )
-                                    })}
-                                </tbody>
-                                <tfoot>
-                                    <tr className="bg-gray-50 font-bold">
-                                        <td
-                                            colSpan={3}
-                                            className="border border-gray-300 px-3 py-2 text-right"
-                                        >
-                                            Total Ordered / Grand Total
-                                        </td>
-                                        <td className="border border-gray-300 px-3 py-2 text-right font-mono tabular-nums">
-                                            {formatKg(printingSo.orderedKg)} kg
-                                        </td>
-                                        <td className="border border-gray-300 px-3 py-2" />
-                                        <td className="border border-gray-300 px-3 py-2 text-right font-mono tabular-nums">
-                                            {formatMoney(
-                                                printingSo.totalAmount ??
-                                                    printingSo.lines.reduce(
-                                                        (s, l) =>
-                                                            s +
-                                                            Number(l.kg) *
-                                                                Number(
-                                                                    l.unitPrice,
-                                                                ),
-                                                        0,
-                                                    ),
-                                            )}{' '}
-                                            THB
-                                        </td>
-                                    </tr>
-                                </tfoot>
-                            </table>
+                                <table className="w-full min-w-[540px] border-collapse border border-black text-[13px] print:min-w-0">
+                                    <thead>
+                                        <tr>
+                                            <th className="border border-black px-3 py-1.5 text-center font-normal">
+                                                #
+                                            </th>
+                                            <th className="border border-black px-3 py-1.5 text-left font-normal">
+                                                Product SKU
+                                            </th>
+                                            <th className="border border-black px-3 py-1.5 text-left font-normal">
+                                                Description
+                                            </th>
+                                            <th className="border border-black px-3 py-1.5 text-right font-normal">
+                                                Qty (kg)
+                                            </th>
+                                            <th className="border border-black px-3 py-1.5 text-right font-normal">
+                                                Unit Price (THB)
+                                            </th>
+                                            <th className="border border-black px-3 py-1.5 text-right font-normal">
+                                                Amount (THB)
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {printingSo.lines.map((line, idx) => {
+                                            const kg = Number(line.kg ?? 0)
+                                            const price = Number(
+                                                line.unitPrice ?? 0,
+                                            )
+                                            const amount = kg * price
+                                            return (
+                                                <tr
+                                                    key={`${line.productSku}-${idx}`}
+                                                >
+                                                    <td className="border border-black px-3 py-1.5 text-center tabular-nums">
+                                                        {idx + 1}
+                                                    </td>
+                                                    <td className="border border-black px-3 py-1.5 font-semibold">
+                                                        {line.productSku}
+                                                    </td>
+                                                    <td className="border border-black px-3 py-1.5">
+                                                        {line.product?.name ??
+                                                            line.productSku}
+                                                    </td>
+                                                    <td className="border border-black px-3 py-1.5 text-right tabular-nums">
+                                                        {formatKg(kg)}
+                                                    </td>
+                                                    <td className="border border-black px-3 py-1.5 text-right tabular-nums">
+                                                        {formatMoney(price)}
+                                                    </td>
+                                                    <td className="border border-black px-3 py-1.5 text-right font-semibold tabular-nums">
+                                                        {formatMoney(amount)}
+                                                    </td>
+                                                </tr>
+                                            )
+                                        })}
+                                    </tbody>
+                                    <tfoot>
+                                        <tr className="font-bold">
+                                            <td
+                                                colSpan={3}
+                                                className="border border-black px-3 py-1.5 text-right"
+                                            >
+                                                Total Ordered / Grand Total
+                                            </td>
+                                            <td className="border border-black px-3 py-1.5 text-right tabular-nums">
+                                                {formatKg(printingSo.orderedKg)}{' '}
+                                                kg
+                                            </td>
+                                            <td className="border border-black px-3 py-1.5" />
+                                            <td className="border border-black px-3 py-1.5 text-right tabular-nums">
+                                                {formatMoney(
+                                                    printingSo.totalAmount ??
+                                                        printingSo.lines.reduce(
+                                                            (s, l) =>
+                                                                s +
+                                                                Number(l.kg) *
+                                                                    Number(
+                                                                        l.unitPrice,
+                                                                    ),
+                                                            0,
+                                                        ),
+                                                )}{' '}
+                                                THB
+                                            </td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
                             </div>
+                        </div>
 
-                            <div className="grid grid-cols-1 gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3 font-mono tabular-nums sm:grid-cols-3 print:grid-cols-3">
-                                <div>
-                                    <span className="text-gray-500">
-                                        Ordered:{' '}
-                                    </span>
-                                    <strong>
-                                        {formatKg(printingSo.orderedKg)} kg
-                                    </strong>
-                                </div>
-                                <div>
-                                    <span className="text-gray-500">
-                                        Delivered:{' '}
-                                    </span>
-                                    <strong>
-                                        {formatKg(printingSo.deliveredKg)} kg
-                                    </strong>
-                                </div>
-                                <div>
-                                    <span className="text-gray-500">
-                                        Variance:{' '}
-                                    </span>
-                                    <strong>
-                                        {formatKg(printingSo.varianceKg)} kg
-                                    </strong>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 gap-6 pt-8 text-center sm:grid-cols-3 print:grid-cols-3">
-                                <div className="border-t border-gray-400 pt-2">
+                        {/* Signature Block */}
+                        <div className="mt-10 grid grid-cols-1 gap-8 px-2 pt-12 text-center text-[13px] sm:grid-cols-3 sm:gap-8 sm:px-4 sm:pt-16 print:grid-cols-3 print:gap-8 print:px-4 print:pt-16">
+                            <div>
+                                <div className="h-12" />
+                                <div className="border-t border-black pt-2">
                                     Prepared By (Purchase)
                                 </div>
-                                <div className="border-t border-gray-400 pt-2">
+                            </div>
+                            <div>
+                                <div className="h-12" />
+                                <div className="border-t border-black pt-2">
                                     Approved By
                                 </div>
-                                <div className="border-t border-gray-400 pt-2">
+                            </div>
+                            <div>
+                                <div className="h-12" />
+                                <div className="border-t border-black pt-2">
                                     Customer Acceptance
                                 </div>
                             </div>
                         </div>
-                    </PrintA4Frame>
+                    </FormalA4DocumentSheet>
                 </div>
             )}
 

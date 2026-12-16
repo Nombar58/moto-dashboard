@@ -241,8 +241,13 @@ describe('Store RM Receiving RCV Grouping & A4 Slip Print UI', () => {
         )
 
         expect(
-            screen.getByText('ใบรับวัตถุดิบ (RECEIVING SLIP) · RCV-260731-001'),
+            screen.getByText('ใบรับวัตถุดิบ (RECEIVING SLIP)'),
         ).toBeInTheDocument()
+        expect(screen.getByText('No. RCV-260731-001')).toBeInTheDocument()
+        expect(screen.getByText('MOTO FOODS CO.,LTD.')).toBeInTheDocument()
+        expect(screen.getAllByText('31/07/2026').length).toBeGreaterThanOrEqual(
+            1,
+        )
         expect(
             screen.getAllByText('RM-260731-01').length,
         ).toBeGreaterThanOrEqual(2)
@@ -266,9 +271,7 @@ describe('Store RM Receiving RCV Grouping & A4 Slip Print UI', () => {
         fireEvent.keyDown(selectInput, { key: 'ArrowDown' })
         fireEvent.click(screen.getByText(/RCV-260801-001 · 2026-08-01/))
 
-        expect(
-            screen.getByText('ใบรับวัตถุดิบ (RECEIVING SLIP) · RCV-260801-001'),
-        ).toBeInTheDocument()
+        expect(screen.getByText('No. RCV-260801-001')).toBeInTheDocument()
         expect(screen.getByText('RM-260801-01')).toBeInTheDocument()
         expect(screen.getAllByText('1,000 kg').length).toBeGreaterThanOrEqual(2)
         expect(container.textContent).not.toContain('มูลค่ารวมทั้งสิ้น')

@@ -371,6 +371,9 @@ describe('Store Enhancements UI (Tanks, Drum/IBC Tare, Delivery Note Print)', ()
             />,
         )
 
+        expect(screen.getByText('DELIVERY NOTE (DN)')).toBeInTheDocument()
+        expect(screen.getByText('No. DN-261214-01')).toBeInTheDocument()
+        expect(screen.getByText('MOTO FOODS CO.,LTD.')).toBeInTheDocument()
         expect(screen.getByText('Prepared By (Store)')).toBeInTheDocument()
         expect(screen.getByText('Customer Received By')).toBeInTheDocument()
         expect(screen.queryByText(/Driver \/ Carrier/i)).not.toBeInTheDocument()

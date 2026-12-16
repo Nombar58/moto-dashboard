@@ -538,6 +538,18 @@ export function formatDateIsoDisplay(value: string | null | undefined): string {
     return `${year}-${month}-${day}`
 }
 
+export function formatDateSlashDisplay(value: string | null | undefined): string {
+    if (!value) {
+        return '—'
+    }
+    const d = new Date(value)
+    if (Number.isNaN(d.getTime())) {
+        return '—'
+    }
+    const { year, month, day } = extractBangkokParts(d)
+    return `${day}/${month}/${year}`
+}
+
 export function toDateInputBangkok(value?: string | Date | null): string {
     const d = value ? new Date(value) : new Date()
     const valid = Number.isNaN(d.getTime()) ? new Date() : d

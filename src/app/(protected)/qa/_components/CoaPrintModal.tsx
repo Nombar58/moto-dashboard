@@ -1,7 +1,6 @@
 'use client'
 
-import { PiPrinterDuotone, PiXDuotone } from 'react-icons/pi'
-import { IconActionButton } from '@/components/erp'
+import { FormalA4DocumentSheet } from '@/components/erp'
 import {
     formatDateSlashDisplay,
     formatKg,
@@ -14,12 +13,6 @@ export interface CoaPrintModalProps {
 }
 
 export function CoaPrintModal({ coa, onClose }: CoaPrintModalProps) {
-    const handlePrint = () => {
-        if (typeof window !== 'undefined' && typeof window.print === 'function') {
-            window.print()
-        }
-    }
-
     const mfgDate = coa.references.mfgDate ?? coa.issuedAt
     const testDate = coa.references.testDate ?? coa.issuedAt
     const lotNo = coa.references.clLotNo ?? coa.references.ckLotNo ?? '—'
@@ -27,7 +20,6 @@ export function CoaPrintModal({ coa, onClose }: CoaPrintModalProps) {
         coa.references.totalNetKg !== null
             ? `${formatKg(coa.references.totalNetKg)} kg.`
             : '—'
-    const companyEmail = coa.company.email ?? 'admin@moto-food.com'
     const conclusionText =
         coa.overallResult === 'PASS'
             ? 'The above product complies with the customer specification.'
@@ -40,56 +32,18 @@ export function CoaPrintModal({ coa, onClose }: CoaPrintModalProps) {
             aria-label={`Certificate of Analysis ${coa.coaNo}`}
             className="fixed inset-0 z-50 overflow-y-auto bg-gray-900/60 p-3 sm:p-4 print:static print:inset-auto print:overflow-visible print:bg-white print:p-0"
         >
-            {/* Non-printable Screen Action Bar */}
-            <div className="no-print mx-auto mb-3 flex w-full max-w-[210mm] items-center justify-between rounded-xl border border-gray-200 bg-white px-4 py-2.5 shadow-sm">
-                <span className="font-mono text-xs font-semibold text-gray-700">
-                    COA Print Preview · {coa.coaNo}
-                </span>
-                <div className="flex items-center gap-2">
-                    <IconActionButton
-                        icon={<PiXDuotone />}
-                        label="Close COA Print Preview"
-                        tone="neutral"
-                        onClick={onClose}
-                    />
-                    <IconActionButton
-                        icon={<PiPrinterDuotone />}
-                        label="Print A4"
-                        tone="primary"
-                        onClick={handlePrint}
-                    />
-                </div>
-            </div>
-
-            {/* A4 Sheet matching COA_TRF271169.docx */}
-            <div className="print-a4-frame mx-auto w-full max-w-[210mm] rounded-xl border border-gray-200 bg-white px-5 py-6 font-serif text-black sm:px-14 sm:py-10 print:rounded-none print:border-0 print:px-10 print:py-4">
-                {/* Document Header: Logo left, MOTO FOODS CO.,LTD. details right */}
-                <header className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-6 print:flex-row print:items-center print:gap-6">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                        src="/img/logo/moto-logo.png"
-                        alt={coa.company.name}
-                        className="h-20 w-20 shrink-0 bg-white object-contain"
-                    />
-                    <div className="text-[13px] leading-snug text-black">
-                        <div className="text-sm font-bold tracking-wide">
-                            {coa.company.name}
-                        </div>
-                        <div className="mt-0.5">{coa.company.address}</div>
-                        <div className="mt-0.5">
-                            E-Mail : {companyEmail}
-                        </div>
-                    </div>
-                </header>
-
-                {/* Document Title & No. */}
-                <div className="mt-6 text-center text-[15px] font-bold tracking-wide">
-                    CERTIFICATE OF ANALYSIS (COA)
-                </div>
-                <div className="mt-2 text-right text-[13px] font-bold">
-                    No. {coa.coaNo}
-                </div>
-
+            <FormalA4DocumentSheet
+                previewTitle={`COA Print Preview · ${coa.coaNo}`}
+                docTitle="CERTIFICATE OF ANALYSIS (COA)"
+                docNo={coa.coaNo}
+                company={{
+                    name: coa.company.name,
+                    address: coa.company.address,
+                    email: coa.company.email ?? 'admin@moto-food.com',
+                }}
+                closeLabel="Close COA Print Preview"
+                onClose={onClose}
+            >
                 {/* Metadata Key-Value Section */}
                 <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-1 text-[13px] leading-relaxed sm:grid-cols-[215px_1fr] print:grid-cols-[215px_1fr]">
                     <dt className="text-gray-900">Customer name :</dt>
@@ -208,7 +162,7 @@ export function CoaPrintModal({ coa, onClose }: CoaPrintModalProps) {
                         </div>
                     </div>
                 </div>
-            </div>
+            </FormalA4DocumentSheet>
         </div>
     )
 }

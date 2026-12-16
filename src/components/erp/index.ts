@@ -27,3 +27,9 @@ export {
     type GlobalTraceSearchProps,
 } from './GlobalTraceSearch'
 export { PrintA4Frame, type PrintA4FrameProps } from './PrintA4Frame'
+export {
+    FormalA4DocumentSheet,
+    MOTO_COMPANY_LETTERHEAD,
+    type FormalA4DocumentSheetProps,
+    type CompanyLetterheadInfo,
+} from './FormalA4DocumentSheet'

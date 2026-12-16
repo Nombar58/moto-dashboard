@@ -281,20 +281,23 @@ describe('Purchase Icon-First UI & A4 Printable SO', () => {
         fireEvent.click(printBtn)
 
         expect(
-            await screen.findByText(
-                'SALES ORDER CONFIRMATION · SO-261214-01',
-            ),
+            await screen.findByText('SALES ORDER CONFIRMATION (SO)'),
         ).toBeInTheDocument()
+        expect(screen.getByText('No. SO-261214-01')).toBeInTheDocument()
+        expect(screen.getByText('MOTO FOODS CO.,LTD.')).toBeInTheDocument()
         expect(container.querySelector('.print-a4-frame')).not.toBeNull()
         expect(screen.getByText('190,000.00 THB')).toBeInTheDocument()
         expect(screen.getByText('Prepared By (Purchase)')).toBeInTheDocument()
+        expect(screen.queryByText(/Ordered:/i)).not.toBeInTheDocument()
+        expect(screen.queryByText(/Delivered:/i)).not.toBeInTheDocument()
+        expect(screen.queryByText(/Variance:/i)).not.toBeInTheDocument()
 
         fireEvent.click(
             screen.getByRole('button', { name: 'Close Print Preview' }),
         )
         await waitFor(() => {
             expect(
-                screen.queryByText('SALES ORDER CONFIRMATION · SO-261214-01'),
+                screen.queryByText('SALES ORDER CONFIRMATION (SO)'),
             ).not.toBeInTheDocument()
         })
     })
