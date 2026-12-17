@@ -40,6 +40,7 @@ import {
 } from '@/components/erp'
 import SessionContext from '@/components/auth/AuthProvider/SessionContext'
 import { useUrlTabState } from '@/utils/hooks/useUrlTabState'
+import { notifyPendingWorkUpdated } from '@/utils/pendingWork'
 import { TankPutAwayTab } from './_components/TankPutAwayTab'
 import { PackagingTab } from './_components/PackagingTab'
 import { DeliveriesTab } from './_components/DeliveriesTab'
@@ -354,6 +355,7 @@ export default function StorePage() {
 
     const handleFgDataChanged = useCallback(() => {
         setFgRefreshVersion((v) => v + 1)
+        notifyPendingWorkUpdated()
     }, [])
     const handleCloseAuditDialog = useCallback(() => {
         setAuditDialog(null)
@@ -364,9 +366,7 @@ export default function StorePage() {
     const handleSetActionMessage = useCallback((msg: string) => {
         setActionLinks([])
         setActionMessage(msg)
-        if (typeof window !== 'undefined') {
-            window.dispatchEvent(new Event('mf:pending-work-updated'))
-        }
+        notifyPendingWorkUpdated()
     }, [])
 
     // Receiving Create/Edit Drawer
@@ -793,9 +793,7 @@ export default function StorePage() {
                       ]
                     : []),
             ])
-            if (typeof window !== 'undefined') {
-                window.dispatchEvent(new Event('mf:pending-work-updated'))
-            }
+            notifyPendingWorkUpdated()
             await loadAll()
         } catch {
             setRecFormError('Network error while creating receiving')
@@ -885,6 +883,7 @@ export default function StorePage() {
                     setAuditDialog(null)
                     setRecDrawerOpen(false)
                     setActionMessage(`Updated ${editingReceiving.lotNo}`)
+                    notifyPendingWorkUpdated()
                     await loadAll()
                 } catch {
                     setRecFormError('Network error while updating receiving')
@@ -924,6 +923,7 @@ export default function StorePage() {
                     }
                     setAuditDialog(null)
                     setActionMessage(`Deleted ${rec.lotNo}`)
+                    notifyPendingWorkUpdated()
                     await loadAll()
                 } catch {
                     setPageError('Network error while deleting receiving')
@@ -963,6 +963,7 @@ export default function StorePage() {
                     }
                     setAuditDialog(null)
                     setActionMessage(`Deleted ${reqRow.requisitionNo}`)
+                    notifyPendingWorkUpdated()
                     await loadAll()
                 } catch {
                     setPageError('Network error while deleting requisition')
@@ -1034,6 +1035,7 @@ export default function StorePage() {
             setActionMessage(
                 `Stored ${formatKg(kgVal)} kg of ${putAwayLotNo} in ${putAwayCabinetCode}`,
             )
+            notifyPendingWorkUpdated()
             await loadAll()
         } catch {
             setPutAwayError('Network error while recording cold put-away')
@@ -1094,6 +1096,7 @@ export default function StorePage() {
             setActionMessage(
                 `Issued ${formatKg(kgVal)} kg for ${issueReqNo} (${allocCount} FIFO allocation${allocCount === 1 ? '' : 's'})`,
             )
+            notifyPendingWorkUpdated()
             await loadAll()
         } catch {
             setIssueError('Network error while issuing raw material')
@@ -1132,6 +1135,7 @@ export default function StorePage() {
                     setActionMessage(
                         `Reversed ${formatKg(issue.kg)} kg back to ${issue.lotNo}`,
                     )
+                    notifyPendingWorkUpdated()
                     await loadAll()
                 } catch {
                     setPageError('Network error while reversing issue')
@@ -1193,6 +1197,7 @@ export default function StorePage() {
             setActionMessage(
                 `Returned ${formatKg(kgVal)} kg to ${returnLotNo} (${returnCabinetCode})`,
             )
+            notifyPendingWorkUpdated()
             await loadAll()
         } catch {
             setReturnError('Network error while recording return')

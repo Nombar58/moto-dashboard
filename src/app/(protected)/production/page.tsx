@@ -18,6 +18,7 @@ import {
 } from '@/components/erp'
 import SessionContext from '@/components/auth/AuthProvider/SessionContext'
 import { useUrlTabState } from '@/utils/hooks/useUrlTabState'
+import { notifyPendingWorkUpdated } from '@/utils/pendingWork'
 import { BatchesTab } from './_components/BatchesTab'
 import { BackdatedEntryTab } from './_components/BackdatedEntryTab'
 import { FinishGoodsCracklingTab } from './_components/FinishGoodsCracklingTab'
@@ -195,6 +196,11 @@ export default function ProductionPage() {
         }
     }, [batches, consolidations])
 
+    const handleDataChanged = useCallback(() => {
+        void loadAll()
+        notifyPendingWorkUpdated()
+    }, [loadAll])
+
     const handleStartBackdatedForBatch = useCallback((batchNo: string) => {
         setPreselectedBatchNo(batchNo)
         setActiveTab('backdated')
@@ -326,7 +332,7 @@ export default function ProductionPage() {
                             rawMaterials={rawMaterials}
                             tanks={tanks}
                             availableRequisitions={availableRequisitions}
-                            onDataChanged={() => void loadAll()}
+                            onDataChanged={handleDataChanged}
                             onActionMessage={setActionMessage}
                             onPageError={setPageError}
                             onStartBackdatedForBatch={
@@ -349,7 +355,7 @@ export default function ProductionPage() {
                             onClearPreselectedBatch={() =>
                                 setPreselectedBatchNo(null)
                             }
-                            onDataChanged={() => void loadAll()}
+                            onDataChanged={handleDataChanged}
                             onActionMessage={setActionMessage}
                         />
                     </TabContent>
@@ -361,7 +367,7 @@ export default function ProductionPage() {
                             finishGoods={finishGoods}
                             cracklingLots={cracklingLots}
                             products={products}
-                            onDataChanged={() => void loadAll()}
+                            onDataChanged={handleDataChanged}
                             onActionMessage={setActionMessage}
                             onPageError={setPageError}
                             onOpenAuditDialog={setAuditReq}
@@ -376,7 +382,7 @@ export default function ProductionPage() {
                             consolidations={consolidations}
                             tanks={tanks}
                             availablePutAways={availablePutAways}
-                            onDataChanged={() => void loadAll()}
+                            onDataChanged={handleDataChanged}
                             onActionMessage={setActionMessage}
                             onPageError={setPageError}
                             onOpenAuditDialog={setAuditReq}

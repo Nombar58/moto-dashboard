@@ -21,6 +21,7 @@ import {
 } from '@/constants/theme.constant'
 import type { Mode } from '@/@types/theme'
 import type { PendingWorkItem } from '@/app/api/notifications/pending/route'
+import { PENDING_WORK_UPDATED_EVENT } from '@/utils/pendingWork'
 
 type SideNavProps = {
     translationSetup?: boolean
@@ -111,11 +112,20 @@ const SideNav = ({ background = true, className, contentClass, mode }: SideNavPr
         const onUpdated = () => {
             void fetchBadgeCounts()
         }
-        window.addEventListener('mf:pending-work-updated', onUpdated)
+        const onVisibilityChange = () => {
+            if (document.visibilityState === 'visible') {
+                void fetchBadgeCounts()
+            }
+        }
+        window.addEventListener(PENDING_WORK_UPDATED_EVENT, onUpdated)
         window.addEventListener('mf:reset-requests-updated', onUpdated)
+        window.addEventListener('focus', onUpdated)
+        document.addEventListener('visibilitychange', onVisibilityChange)
         return () => {
-            window.removeEventListener('mf:pending-work-updated', onUpdated)
+            window.removeEventListener(PENDING_WORK_UPDATED_EVENT, onUpdated)
             window.removeEventListener('mf:reset-requests-updated', onUpdated)
+            window.removeEventListener('focus', onUpdated)
+            document.removeEventListener('visibilitychange', onVisibilityChange)
         }
     }, [fetchBadgeCounts])
 

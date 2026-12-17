@@ -35,6 +35,7 @@ import {
 } from '@/components/erp'
 import SessionContext from '@/components/auth/AuthProvider/SessionContext'
 import { useUrlTabState } from '@/utils/hooks/useUrlTabState'
+import { notifyPendingWorkUpdated } from '@/utils/pendingWork'
 
 type MasterStatus = 'ACTIVE' | 'INACTIVE'
 type SalesOrderStatus =
@@ -562,6 +563,7 @@ export default function PurchasePage() {
             }
             setSoDrawerOpen(false)
             setActionMessage(`Created ${json.data.soNumber}`)
+            notifyPendingWorkUpdated()
             await loadAll()
         } catch {
             setSoFormError('Network error while creating sales order')
@@ -645,6 +647,7 @@ export default function PurchasePage() {
                     setAuditDialog(null)
                     setSoDrawerOpen(false)
                     setActionMessage(`Updated ${editingSo.soNumber}`)
+                    notifyPendingWorkUpdated()
                     await loadAll()
                 } catch {
                     setSoFormError('Network error while updating sales order')
@@ -681,6 +684,7 @@ export default function PurchasePage() {
                     }
                     setAuditDialog(null)
                     setActionMessage(`Deleted ${so.soNumber}`)
+                    notifyPendingWorkUpdated()
                     await loadAll()
                 } catch {
                     setPageError('Network error while deleting sales order')

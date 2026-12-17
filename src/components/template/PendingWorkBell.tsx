@@ -12,6 +12,7 @@ import Tooltip from '@/components/ui/Tooltip'
 import useCurrentSession from '@/utils/hooks/useCurrentSession'
 import withHeaderItem from '@/utils/hoc/withHeaderItem'
 import { navigateWithTab } from '@/utils/hooks/useUrlTabState'
+import { PENDING_WORK_UPDATED_EVENT } from '@/utils/pendingWork'
 import type {
     PendingWorkItem,
     PendingWorkTone,
@@ -80,11 +81,20 @@ const _PendingWorkBell = () => {
         const onUpdated = () => {
             void fetchPending()
         }
-        window.addEventListener('mf:pending-work-updated', onUpdated)
+        const onVisibilityChange = () => {
+            if (document.visibilityState === 'visible') {
+                void fetchPending()
+            }
+        }
+        window.addEventListener(PENDING_WORK_UPDATED_EVENT, onUpdated)
         window.addEventListener('mf:reset-requests-updated', onUpdated)
+        window.addEventListener('focus', onUpdated)
+        document.addEventListener('visibilitychange', onVisibilityChange)
         return () => {
-            window.removeEventListener('mf:pending-work-updated', onUpdated)
+            window.removeEventListener(PENDING_WORK_UPDATED_EVENT, onUpdated)
             window.removeEventListener('mf:reset-requests-updated', onUpdated)
+            window.removeEventListener('focus', onUpdated)
+            document.removeEventListener('visibilitychange', onVisibilityChange)
         }
     }, [fetchPending])
 
@@ -126,7 +136,12 @@ const _PendingWorkBell = () => {
                     aria-label="Pending work notifications"
                     aria-expanded={open}
                     aria-haspopup="dialog"
-                    onClick={() => setOpen((prev) => !prev)}
+                    onClick={() => {
+                        if (!open) {
+                            void fetchPending()
+                        }
+                        setOpen((prev) => !prev)
+                    }}
                     className="inline-flex h-11 w-11 sm:h-9 sm:w-9 cursor-pointer touch-manipulation items-center justify-center rounded-xl border border-gray-200/80 bg-gray-50/80 text-lg text-gray-600 transition-all duration-200 hover:border-primary/40 hover:bg-primary-subtle hover:text-primary dark:border-gray-700/80 dark:bg-gray-800/80 dark:text-gray-300 dark:hover:border-primary/40 dark:hover:bg-gray-700/80"
                 >
                     {totalCount > 0 ? (

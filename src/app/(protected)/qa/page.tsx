@@ -20,6 +20,7 @@ import {
 } from '@/components/erp'
 import SessionContext from '@/components/auth/AuthProvider/SessionContext'
 import { useUrlTabState } from '@/utils/hooks/useUrlTabState'
+import { notifyPendingWorkUpdated } from '@/utils/pendingWork'
 import { InspectionsTab } from './_components/InspectionsTab'
 import { AnalyticsSpecsTab } from './_components/AnalyticsSpecsTab'
 import { CoaTab } from './_components/CoaTab'
@@ -175,9 +176,7 @@ export default function QaPage() {
 
     const handleQaActionMessage = useCallback((msg: string) => {
         setActionMessage(msg)
-        if (typeof window !== 'undefined') {
-            window.dispatchEvent(new Event('mf:pending-work-updated'))
-        }
+        notifyPendingWorkUpdated()
     }, [])
 
     const showQaNextSteps =

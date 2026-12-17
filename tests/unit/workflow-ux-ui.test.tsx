@@ -7,6 +7,7 @@ import {
     waitFor,
     cleanup,
     within,
+    act,
 } from '@testing-library/react'
 import React from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -34,6 +35,7 @@ import SideNav from '@/components/template/SideNav'
 import NavigationProvider from '@/components/template/Navigation/NavigationProvider'
 import { getNavigationForRole } from '@/server/actions/navigation/getNavigation'
 import { useUrlTabState, URL_TAB_CHANGE_EVENT } from '@/utils/hooks/useUrlTabState'
+import { notifyPendingWorkUpdated } from '@/utils/pendingWork'
 
 const STORE_SESSION: ClientSession = {
     userId: 10,
@@ -196,6 +198,81 @@ describe('Phase 2 Workflow UX Components', () => {
 
             fireEvent.click(screen.getByText('ใบเบิก RM รอจ่าย (FIFO)'))
             expect(window.location.search).toBe('?tab=issues-returns')
+        })
+
+        it('clears badge immediately on notifyPendingWorkUpdated and re-fetches on bell open without page refresh', async () => {
+            const fetchMock = vi
+                .fn()
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({
+                        ok: true,
+                        data: {
+                            totalCount: 1,
+                            items: [
+                                {
+                                    id: 'pending-requisitions',
+                                    label: 'ใบเบิก RM รอจ่าย (FIFO)',
+                                    count: 1,
+                                    href: '/store?tab=issues-returns',
+                                    tone: 'warning',
+                                },
+                            ],
+                        },
+                    }),
+                })
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({
+                        ok: true,
+                        data: {
+                            totalCount: 0,
+                            items: [],
+                        },
+                    }),
+                })
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({
+                        ok: true,
+                        data: {
+                            totalCount: 0,
+                            items: [],
+                        },
+                    }),
+                })
+            vi.stubGlobal('fetch', fetchMock)
+
+            render(
+                <AuthProvider session={STORE_SESSION}>
+                    <PendingWorkBell hoverable={false} />
+                </AuthProvider>,
+            )
+
+            expect(
+                await screen.findByTestId('pending-work-badge'),
+            ).toHaveTextContent('1')
+
+            act(() => {
+                notifyPendingWorkUpdated()
+            })
+
+            await waitFor(() => {
+                expect(
+                    screen.queryByTestId('pending-work-badge'),
+                ).not.toBeInTheDocument()
+            })
+
+            fireEvent.click(
+                screen.getByRole('button', {
+                    name: /pending work notifications/i,
+                }),
+            )
+
+            expect(
+                await screen.findByText('ไม่มีงานค้างเร่งด่วน'),
+            ).toBeInTheDocument()
+            expect(fetchMock).toHaveBeenCalledTimes(3)
         })
     })
 

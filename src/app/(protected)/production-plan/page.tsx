@@ -41,6 +41,7 @@ import {
 } from '@/components/erp'
 import SessionContext from '@/components/auth/AuthProvider/SessionContext'
 import { useUrlTabState } from '@/utils/hooks/useUrlTabState'
+import { notifyPendingWorkUpdated } from '@/utils/pendingWork'
 import {
     DailyPlanningCalendar,
     type CalendarDailyTarget,
@@ -929,6 +930,7 @@ export default function ProductionPlanPage() {
                             ? `Added RM procurement to ${procPlanNo} · สร้างใบรับวัตถุดิบ ${rc.receivingNo} (${rc.lotNo}) ใน Store แล้ว`
                             : `Added RM procurement to ${procPlanNo}`,
                     )
+                    notifyPendingWorkUpdated()
                     await loadAll()
                 } catch {
                     setProcFormError('Network error while saving procurement')
@@ -975,6 +977,7 @@ export default function ProductionPlanPage() {
                             ? `Updated RM Order #${editingProc.id} · สร้างใบรับวัตถุดิบ ${rc.receivingNo} (${rc.lotNo}) ใน Store แล้ว`
                             : `Updated RM Order #${editingProc.id}`,
                     )
+                    notifyPendingWorkUpdated()
                     await loadAll()
                 } catch {
                     setProcFormError(
@@ -1008,6 +1011,7 @@ export default function ProductionPlanPage() {
                     }
                     setAuditDialog(null)
                     setActionMessage(`Deleted RM Order #${proc.id}`)
+                    notifyPendingWorkUpdated()
                     await loadAll()
                 } catch {
                     setPageError('Network error while deleting RM procurement')
@@ -1058,9 +1062,7 @@ export default function ProductionPlanPage() {
                 `Converted item #${convertingItem.id} -> ${json.data.batch.batchNo} (${json.data.requisition.requisitionNo})`,
             )
             setShowConvertedBatchAction(true)
-            if (typeof window !== 'undefined') {
-                window.dispatchEvent(new Event('mf:pending-work-updated'))
-            }
+            notifyPendingWorkUpdated()
             await loadAll()
         } catch {
             setConvertError('Network error during batch conversion')
