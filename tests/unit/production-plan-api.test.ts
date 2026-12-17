@@ -441,6 +441,43 @@ const { mockPrisma, state } = vi.hoisted(() => {
                 return snap
             }),
         },
+        receiving: {
+            create: vi.fn(async ({ data }: any) => {
+                const now = new Date()
+                const supplierCreates = data.suppliers?.create ?? []
+                const receivingRecord = {
+                    lotNo: data.lotNo,
+                    receivingNo: data.receivingNo,
+                    receivedAt: new Date(data.receivedAt),
+                    rawMaterialSku: data.rawMaterialSku,
+                    vehicleNo: data.vehicleNo ?? null,
+                    grossKg: new Prisma.Decimal(data.grossKg),
+                    tareKg: new Prisma.Decimal(data.tareKg ?? 0),
+                    netKg: new Prisma.Decimal(data.netKg),
+                    remainingKg: new Prisma.Decimal(data.remainingKg),
+                    note: data.note ?? null,
+                    createdBy: data.createdBy ?? null,
+                    createdAt: now,
+                    updatedAt: now,
+                    rawMaterial: dbState.rawMaterials.get(data.rawMaterialSku) ?? null,
+                    suppliers: supplierCreates.map((s: any, idx: number) => ({
+                        id: idx + 1,
+                        lotNo: data.lotNo,
+                        supplierCode: s.supplierCode,
+                        billedKg: new Prisma.Decimal(s.billedKg),
+                        unitPrice: new Prisma.Decimal(s.unitPrice ?? 0),
+                        supplier: dbState.suppliers.get(s.supplierCode) ?? null,
+                    })),
+                    coldPutAways: [],
+                    _count: {
+                        requisitionIssues: 0,
+                        requisitionReturns: 0,
+                    },
+                }
+                dbState.receivings.push(receivingRecord)
+                return clone(receivingRecord)
+            }),
+        },
         requisition: {
             create: vi.fn(async ({ data }: any) => {
                 const now = new Date()
@@ -1238,6 +1275,187 @@ describe('Menu 3 Production Plan APIs', () => {
                 ),
             )
             expect(delProc.status).toBe(200)
+        })
+
+        it('auto-creates a Store Receiving (RCV + RM lot) when PATCH sets status to RECEIVED and prevents duplicates on re-PATCH', async () => {
+            const plannerToken = await signUserToken(2, 'PLANNER', 'PLANNING')
+
+            await plansPost(
+                makeNextRequest('http://localhost/api/production-plan/plans', {
+                    method: 'POST',
+                    token: plannerToken,
+                    body: {
+                        planDate: '2026-12-17T03:00:00.000Z',
+                        targetYieldPct: 69.8,
+                    },
+                }),
+            )
+
+            const createProc = await procurementPost(
+                makeNextRequest(
+                    'http://localhost/api/production-plan/procurement',
+                    {
+                        method: 'POST',
+                        token: plannerToken,
+                        body: {
+                            planNo: 'PLAN-261217-01',
+                            rawMaterialSku: 'RM-BEEF-FAT',
+                            supplierCode: 'TH-MYC',
+                            expectedArrivalDate: '2026-12-19T00:00:00.000Z',
+                            plannedKg: 2500,
+                            status: 'ORDERED',
+                        },
+                    },
+                ),
+            )
+            expect(createProc.status).toBe(201)
+            const initialReceivingsCount = state.receivings.length
+            const procId = (await createProc.json()).data.id
+            expect(state.receivings).toHaveLength(initialReceivingsCount)
+
+            const patchReceived = await procurementPatch(
+                makeNextRequest(
+                    'http://localhost/api/production-plan/procurement',
+                    {
+                        method: 'PATCH',
+                        token: plannerToken,
+                        body: {
+                            id: procId,
+                            status: 'RECEIVED',
+                            receivedAt: '2026-12-17T04:00:00.000Z',
+                            vehicleNo: '82-1234',
+                            grossKg: 2600,
+                            tareKg: 100,
+                            unitPrice: 28.5,
+                            reason: 'Truck arrived at factory',
+                        },
+                    },
+                ),
+            )
+            expect(patchReceived.status).toBe(200)
+            const patchJson = await patchReceived.json()
+            expect(patchJson.data.status).toBe('RECEIVED')
+            expect(patchJson.data.linkedReceivingNo).toMatch(/^RCV-261217-/)
+            expect(patchJson.data.createdReceiving).toBeDefined()
+            expect(patchJson.data.createdReceiving.receivingNo).toBe(
+                patchJson.data.linkedReceivingNo,
+            )
+            expect(patchJson.data.createdReceiving.lotNo).toMatch(
+                /^RM-261217-/,
+            )
+            expect(Number(patchJson.data.createdReceiving.netKg)).toBe(2500)
+            expect(Number(patchJson.data.createdReceiving.remainingKg)).toBe(
+                2500,
+            )
+            expect(patchJson.data.createdReceiving.suppliers).toHaveLength(1)
+            expect(
+                patchJson.data.createdReceiving.suppliers[0].supplierCode,
+            ).toBe('TH-MYC')
+            expect(
+                Number(patchJson.data.createdReceiving.suppliers[0].billedKg),
+            ).toBe(2500)
+            expect(
+                Number(patchJson.data.createdReceiving.suppliers[0].unitPrice),
+            ).toBe(28.5)
+
+            expect(state.receivings).toHaveLength(initialReceivingsCount + 1)
+            expect(
+                state.auditLogs.some(
+                    (log) =>
+                        log.entityType === 'Receiving' &&
+                        log.action === AuditAction.CREATE &&
+                        log.entityId === patchJson.data.createdReceiving.lotNo,
+                ),
+            ).toBe(true)
+
+            // Re-PATCH on an already-linked RECEIVED row must NOT create a duplicate Receiving
+            const rePatch = await procurementPatch(
+                makeNextRequest(
+                    'http://localhost/api/production-plan/procurement',
+                    {
+                        method: 'PATCH',
+                        token: plannerToken,
+                        body: {
+                            id: procId,
+                            plannedKg: 2550,
+                            status: 'RECEIVED',
+                            reason: 'Adjusted planned kg note after receipt',
+                        },
+                    },
+                ),
+            )
+            expect(rePatch.status).toBe(200)
+            const rePatchJson = await rePatch.json()
+            expect(rePatchJson.data.createdReceiving).toBeUndefined()
+            expect(rePatchJson.data.linkedReceivingNo).toBe(
+                patchJson.data.linkedReceivingNo,
+            )
+            expect(state.receivings).toHaveLength(initialReceivingsCount + 1)
+        })
+
+        it('auto-creates Store Receiving when POST creates procurement directly with status RECEIVED, and rejects invalid net weights', async () => {
+            const plannerToken = await signUserToken(2, 'PLANNER', 'PLANNING')
+
+            await plansPost(
+                makeNextRequest('http://localhost/api/production-plan/plans', {
+                    method: 'POST',
+                    token: plannerToken,
+                    body: {
+                        planDate: '2026-12-17T03:00:00.000Z',
+                        targetYieldPct: 69.8,
+                    },
+                }),
+            )
+
+            const initialReceivingsCount = state.receivings.length
+            const invalidPost = await procurementPost(
+                makeNextRequest(
+                    'http://localhost/api/production-plan/procurement',
+                    {
+                        method: 'POST',
+                        token: plannerToken,
+                        body: {
+                            planNo: 'PLAN-261217-01',
+                            rawMaterialSku: 'RM-BEEF-FAT',
+                            supplierCode: 'TH-MYC',
+                            expectedArrivalDate: '2026-12-17T00:00:00.000Z',
+                            plannedKg: 1000,
+                            status: 'RECEIVED',
+                            grossKg: 100,
+                            tareKg: 100,
+                        },
+                    },
+                ),
+            )
+            expect(invalidPost.status).toBe(400)
+            const invalidJson = await invalidPost.json()
+            expect(invalidJson.error?.code).toBe('INVALID_QUANTITY')
+            expect(state.receivings).toHaveLength(initialReceivingsCount)
+
+            const directPost = await procurementPost(
+                makeNextRequest(
+                    'http://localhost/api/production-plan/procurement',
+                    {
+                        method: 'POST',
+                        token: plannerToken,
+                        body: {
+                            planNo: 'PLAN-261217-01',
+                            rawMaterialSku: 'RM-BEEF-FAT',
+                            supplierCode: 'TH-MYC',
+                            expectedArrivalDate: '2026-12-18T00:00:00.000Z',
+                            plannedKg: 1800,
+                            status: 'RECEIVED',
+                            receivedAt: '2026-12-17T05:00:00.000Z',
+                        },
+                    },
+                ),
+            )
+            expect(directPost.status).toBe(201)
+            const directJson = await directPost.json()
+            expect(directJson.data.linkedReceivingNo).toMatch(/^RCV-261217-/)
+            expect(directJson.data.createdReceiving).toBeDefined()
+            expect(Number(directJson.data.createdReceiving.netKg)).toBe(1800)
+            expect(state.receivings).toHaveLength(initialReceivingsCount + 1)
         })
     })
 

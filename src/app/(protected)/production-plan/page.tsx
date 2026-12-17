@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import type { ColumnDef } from '@tanstack/react-table'
 import {
     PiArrowsClockwiseDuotone,
@@ -355,6 +356,15 @@ export default function ProductionPlanPage() {
     )
     const [procPlannedKg, setProcPlannedKg] = useState('2500')
     const [procStatus, setProcStatus] = useState<ProcurementStatus>('PLANNED')
+    const [procReceivedAt, setProcReceivedAt] = useState(() =>
+        new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(
+            new Date(),
+        ),
+    )
+    const [procGrossKg, setProcGrossKg] = useState('')
+    const [procTareKg, setProcTareKg] = useState('0')
+    const [procVehicleNo, setProcVehicleNo] = useState('')
+    const [procUnitPrice, setProcUnitPrice] = useState('0')
     const [procFormError, setProcFormError] = useState<string | null>(null)
     const [procSubmitting, setProcSubmitting] = useState(false)
 
@@ -811,6 +821,11 @@ export default function ProductionPlanPage() {
         })
     }
 
+    const getTodayBangkokDate = () =>
+        new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(
+            new Date(),
+        )
+
     const openCreateProcDrawer = () => {
         setEditingProc(null)
         setProcPlanNo(plans[0]?.planNo ?? '')
@@ -819,6 +834,11 @@ export default function ProductionPlanPage() {
         setProcArrivalDate(new Date().toISOString().slice(0, 10))
         setProcPlannedKg('2500')
         setProcStatus('PLANNED')
+        setProcReceivedAt(getTodayBangkokDate())
+        setProcGrossKg('')
+        setProcTareKg('0')
+        setProcVehicleNo('')
+        setProcUnitPrice('0')
         setProcFormError(null)
         setProcDrawerOpen(true)
     }
@@ -831,8 +851,40 @@ export default function ProductionPlanPage() {
         setProcArrivalDate(toDateInputValue(proc.expectedArrivalDate))
         setProcPlannedKg(String(proc.plannedKg))
         setProcStatus(proc.status)
+        setProcReceivedAt(getTodayBangkokDate())
+        setProcGrossKg('')
+        setProcTareKg('0')
+        setProcVehicleNo('')
+        setProcUnitPrice('0')
         setProcFormError(null)
         setProcDrawerOpen(true)
+    }
+
+    const buildReceivingOptionalFields = () => {
+        if (procStatus !== 'RECEIVED' || editingProc?.linkedReceivingNo) {
+            return {}
+        }
+        const todayBkk = getTodayBangkokDate()
+        const grossNum = Number(procGrossKg)
+        const tareNum = Number(procTareKg || 0)
+        const priceNum = Number(procUnitPrice || 0)
+        return {
+            ...(procReceivedAt && procReceivedAt !== todayBkk
+                ? { receivedAt: `${procReceivedAt}T00:00:00+07:00` }
+                : {}),
+            ...(procVehicleNo.trim()
+                ? { vehicleNo: procVehicleNo.trim() }
+                : {}),
+            ...(procGrossKg.trim() && Number.isFinite(grossNum) && grossNum > 0
+                ? { grossKg: grossNum }
+                : {}),
+            ...(Number.isFinite(tareNum) && tareNum > 0
+                ? { tareKg: tareNum }
+                : {}),
+            ...(Number.isFinite(priceNum) && priceNum > 0
+                ? { unitPrice: priceNum }
+                : {}),
+        }
     }
 
     const handleProcDrawerSubmit = () => {
@@ -840,6 +892,7 @@ export default function ProductionPlanPage() {
             setProcFormError('Production Plan is required')
             return
         }
+        const receivingFields = buildReceivingOptionalFields()
         if (!editingProc) {
             void (async () => {
                 setProcSubmitting(true)
@@ -857,6 +910,7 @@ export default function ProductionPlanPage() {
                                 expectedArrivalDate: `${procArrivalDate}T00:00:00.000Z`,
                                 plannedKg: Number(procPlannedKg),
                                 status: procStatus,
+                                ...receivingFields,
                             }),
                         },
                     )
@@ -869,7 +923,12 @@ export default function ProductionPlanPage() {
                         return
                     }
                     setProcDrawerOpen(false)
-                    setActionMessage(`Added RM procurement to ${procPlanNo}`)
+                    const rc = json.data?.createdReceiving
+                    setActionMessage(
+                        rc
+                            ? `Added RM procurement to ${procPlanNo} · สร้างใบรับวัตถุดิบ ${rc.receivingNo} (${rc.lotNo}) ใน Store แล้ว`
+                            : `Added RM procurement to ${procPlanNo}`,
+                    )
                     await loadAll()
                 } catch {
                     setProcFormError('Network error while saving procurement')
@@ -895,6 +954,7 @@ export default function ProductionPlanPage() {
                             expectedArrivalDate: `${procArrivalDate}T00:00:00.000Z`,
                             plannedKg: Number(procPlannedKg),
                             status: procStatus,
+                            ...receivingFields,
                             reason,
                         }),
                     })
@@ -909,7 +969,12 @@ export default function ProductionPlanPage() {
                     }
                     setAuditDialog(null)
                     setProcDrawerOpen(false)
-                    setActionMessage(`Updated RM Order #${editingProc.id}`)
+                    const rc = json.data?.createdReceiving
+                    setActionMessage(
+                        rc
+                            ? `Updated RM Order #${editingProc.id} · สร้างใบรับวัตถุดิบ ${rc.receivingNo} (${rc.lotNo}) ใน Store แล้ว`
+                            : `Updated RM Order #${editingProc.id}`,
+                    )
                     await loadAll()
                 } catch {
                     setProcFormError(
@@ -1347,6 +1412,24 @@ export default function ProductionPlanPage() {
                         />
                     )
                 },
+            },
+            {
+                accessorKey: 'linkedReceivingNo',
+                header: 'Receiving (RCV)',
+                cell: ({ row }) =>
+                    row.original.linkedReceivingNo ? (
+                        <Link
+                            href="/store?tab=receiving"
+                            className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-emerald-600 transition-colors hover:bg-emerald-500/20 dark:text-emerald-400"
+                        >
+                            <PiLinkDuotone className="text-sm" />
+                            {row.original.linkedReceivingNo}
+                        </Link>
+                    ) : (
+                        <span className="font-mono text-xs text-gray-400">
+                            —
+                        </span>
+                    ),
             },
             {
                 id: 'actions',
@@ -2138,6 +2221,85 @@ export default function ProductionPlanPage() {
                             }
                         />
                     </FormItem>
+
+                    {procStatus === 'RECEIVED' &&
+                        editingProc?.linkedReceivingNo && (
+                            <Alert showIcon type="info">
+                                รายการนี้เชื่อมโยงกับใบรับวัตถุดิบ{' '}
+                                <span className="font-mono font-semibold">
+                                    {editingProc.linkedReceivingNo}
+                                </span>{' '}
+                                ใน Store แล้ว (จะไม่สร้างซ้ำ)
+                            </Alert>
+                        )}
+
+                    {procStatus === 'RECEIVED' &&
+                        !editingProc?.linkedReceivingNo && (
+                            <div className="space-y-3 rounded-lg border border-primary/25 bg-primary-subtle/50 p-3 dark:border-primary/30 dark:bg-primary/10">
+                                <div className="text-xs font-semibold text-primary">
+                                    เมื่อบันทึกสถานะ RECEIVED ระบบจะสร้างรายการรับวัตถุดิบ (RCV + RM Lot) ใน Store → RM Receiving ให้อัตโนมัติ
+                                </div>
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                    <FormItem label="Received Date">
+                                        <Input
+                                            type="date"
+                                            className="font-mono tabular-nums"
+                                            value={procReceivedAt}
+                                            onChange={(e) =>
+                                                setProcReceivedAt(
+                                                    e.target.value,
+                                                )
+                                            }
+                                        />
+                                    </FormItem>
+                                    <FormItem label="Vehicle No. (Optional)">
+                                        <Input
+                                            placeholder="เช่น 82-1234"
+                                            value={procVehicleNo}
+                                            onChange={(e) =>
+                                                setProcVehicleNo(e.target.value)
+                                            }
+                                        />
+                                    </FormItem>
+                                    <FormItem label="Gross kg (Optional)">
+                                        <Input
+                                            type="number"
+                                            step="0.001"
+                                            placeholder={
+                                                procPlannedKg || '2500'
+                                            }
+                                            className="font-mono tabular-nums"
+                                            value={procGrossKg}
+                                            onChange={(e) =>
+                                                setProcGrossKg(e.target.value)
+                                            }
+                                        />
+                                    </FormItem>
+                                    <FormItem label="Tare kg (Optional)">
+                                        <Input
+                                            type="number"
+                                            step="0.001"
+                                            className="font-mono tabular-nums"
+                                            value={procTareKg}
+                                            onChange={(e) =>
+                                                setProcTareKg(e.target.value)
+                                            }
+                                        />
+                                    </FormItem>
+                                    <FormItem label="Unit Price ฿/kg (Optional)">
+                                        <Input
+                                            type="number"
+                                            step="0.01"
+                                            className="font-mono tabular-nums"
+                                            value={procUnitPrice}
+                                            onChange={(e) =>
+                                                setProcUnitPrice(e.target.value)
+                                            }
+                                        />
+                                    </FormItem>
+                                </div>
+                            </div>
+                        )}
                 </Form>
             </CrudSlideDrawer>
 

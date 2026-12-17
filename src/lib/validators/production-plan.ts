@@ -101,6 +101,12 @@ export const CreateProcurementSchema = z
         plannedKg: z.coerce.number().positive(),
         status: z.enum(PROCUREMENT_STATUSES).default('PLANNED'),
         linkedReceivingNo: z.string().trim().min(1).max(32).nullable().optional(),
+        receivedAt: z.coerce.date().optional(),
+        vehicleNo: z.string().trim().max(64).nullable().optional(),
+        grossKg: z.coerce.number().positive().optional(),
+        tareKg: z.coerce.number().min(0).optional(),
+        unitPrice: z.coerce.number().min(0).optional(),
+        receivingNote: z.string().trim().max(2000).nullable().optional(),
     })
     .strict()
 
@@ -113,6 +119,12 @@ export const UpdateProcurementSchema = z
         plannedKg: z.coerce.number().positive().optional(),
         status: z.enum(PROCUREMENT_STATUSES).optional(),
         linkedReceivingNo: z.string().trim().min(1).max(32).nullable().optional(),
+        receivedAt: z.coerce.date().optional(),
+        vehicleNo: z.string().trim().max(64).nullable().optional(),
+        grossKg: z.coerce.number().positive().optional(),
+        tareKg: z.coerce.number().min(0).optional(),
+        unitPrice: z.coerce.number().min(0).optional(),
+        receivingNote: z.string().trim().max(2000).nullable().optional(),
         reason: z.string().trim().min(1, 'Audit reason is required').max(500),
     })
     .strict()
