@@ -117,21 +117,63 @@ export async function GET(req: Request) {
             addLotCabinetDelta(ret.lotNo, ret.cabinetCode, Number(ret.kg))
         }
 
+        const receivingByLot = new Map(receivings.map((rec) => [rec.lotNo, rec]))
+        const reconciledLotCabinets = new Map<string, Map<string, number>>()
         const cabinetStored = new Map<string, number>()
         const cabinetLotSets = new Map<string, Set<string>>()
         const cabinetHeadLot = new Map<string, string | null>()
 
         for (const [lotNo, cabMap] of lotCabinetBalances.entries()) {
-            for (const [cab, kg] of cabMap.entries()) {
-                if (kg > 0) {
-                    cabinetStored.set(cab, round3((cabinetStored.get(cab) ?? 0) + kg))
-                    let set = cabinetLotSets.get(cab)
-                    if (!set) {
-                        set = new Set<string>()
-                        cabinetLotSets.set(cab, set)
+            const rec = receivingByLot.get(lotNo)
+            if (!rec) continue
+
+            const remainingKg = round3(Number(rec.remainingKg))
+            if (remainingKg <= 0) continue
+
+            const positiveEntries = Array.from(cabMap.entries()).filter(
+                ([, kg]) => kg > 0,
+            )
+            if (positiveEntries.length === 0) continue
+
+            const positiveTotal = round3(
+                positiveEntries.reduce((sum, [, kg]) => sum + kg, 0),
+            )
+
+            let reconciledEntries: Array<[string, number]>
+            if (positiveTotal <= remainingKg) {
+                reconciledEntries = positiveEntries
+            } else {
+                let allocated = 0
+                reconciledEntries = positiveEntries.map(([cab, kg], idx) => {
+                    if (idx === positiveEntries.length - 1) {
+                        return [
+                            cab,
+                            Math.max(0, round3(remainingKg - allocated)),
+                        ]
                     }
-                    set.add(lotNo)
+                    const scaled = round3((kg / positiveTotal) * remainingKg)
+                    allocated = round3(allocated + scaled)
+                    return [cab, scaled]
+                })
+            }
+
+            const recCabMap = new Map<string, number>()
+            for (const [cab, kg] of reconciledEntries) {
+                if (kg <= 0) continue
+                recCabMap.set(cab, kg)
+                cabinetStored.set(
+                    cab,
+                    round3((cabinetStored.get(cab) ?? 0) + kg),
+                )
+                let set = cabinetLotSets.get(cab)
+                if (!set) {
+                    set = new Set<string>()
+                    cabinetLotSets.set(cab, set)
                 }
+                set.add(lotNo)
+            }
+            if (recCabMap.size > 0) {
+                reconciledLotCabinets.set(lotNo, recCabMap)
             }
         }
 
@@ -143,7 +185,7 @@ export async function GET(req: Request) {
             const unstoredKg = Math.max(0, round3(netKg - putAwayTotalKg))
             const isHeadOfFifo = headBySku.get(rec.rawMaterialSku) === rec.lotNo
 
-            const cabBalances = lotCabinetBalances.get(rec.lotNo)
+            const cabBalances = reconciledLotCabinets.get(rec.lotNo)
             const activeCabinetCodes = cabBalances
                 ? Array.from(cabBalances.entries())
                       .filter(([, kg]) => kg > 0)

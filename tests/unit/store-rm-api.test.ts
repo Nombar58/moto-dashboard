@@ -1613,4 +1613,80 @@ describe('Store RM Receiving, Cold Storage & Strict FIFO API', () => {
             ),
         ).toBe(true)
     })
+
+    it('reconciles cold cabinet storedKg and activeLotCount against receiving.remainingKg on cross-cabinet historical issues', async () => {
+        // Exhausted lot: put away 500 in CS-002, historically issued 500 from CS-001 -> must show 0 kg / 0 lots
+        state.receivings.set('RM-260418-01', {
+            lotNo: 'RM-260418-01',
+            receivingNo: 'RCV-260418-001',
+            receivedAt: new Date('2026-04-18T00:00:00Z'),
+            rawMaterialSku: 'RM-FAT-01',
+            grossKg: new Prisma.Decimal(500),
+            tareKg: new Prisma.Decimal(0),
+            netKg: new Prisma.Decimal(500),
+            remainingKg: new Prisma.Decimal(0),
+            suppliers: [],
+        })
+        state.coldPutAways.push({
+            id: 1,
+            at: new Date('2026-04-18T01:00:00Z'),
+            lotNo: 'RM-260418-01',
+            cabinetCode: 'CS-002',
+            kg: new Prisma.Decimal(500),
+        })
+        state.requisitionIssues.push({
+            id: 1,
+            requisitionNo: 'RQ-260418-01',
+            round: 1,
+            issuedAt: new Date('2026-04-18T02:00:00Z'),
+            lotNo: 'RM-260418-01',
+            cabinetCode: 'CS-001',
+            kg: new Prisma.Decimal(500),
+        })
+
+        // Active lot: put away 500 in CS-002, historically issued 200 from CS-001, remainingKg = 300 -> must cap CS-002 to 300 kg / 1 lot
+        state.receivings.set('RM-261208-05', {
+            lotNo: 'RM-261208-05',
+            receivingNo: 'RCV-261208-005',
+            receivedAt: new Date('2026-12-08T00:00:00Z'),
+            rawMaterialSku: 'RM-FAT-01',
+            grossKg: new Prisma.Decimal(500),
+            tareKg: new Prisma.Decimal(0),
+            netKg: new Prisma.Decimal(500),
+            remainingKg: new Prisma.Decimal(300),
+            suppliers: [],
+        })
+        state.coldPutAways.push({
+            id: 2,
+            at: new Date('2026-12-08T01:00:00Z'),
+            lotNo: 'RM-261208-05',
+            cabinetCode: 'CS-002',
+            kg: new Prisma.Decimal(500),
+        })
+        state.requisitionIssues.push({
+            id: 2,
+            requisitionNo: 'RQ-261208-01',
+            round: 1,
+            issuedAt: new Date('2026-12-08T02:00:00Z'),
+            lotNo: 'RM-261208-05',
+            cabinetCode: 'CS-001',
+            kg: new Prisma.Decimal(200),
+        })
+
+        const res = await coldPutAwaysGet(
+            makeNextRequest('http://localhost/api/store/cold-put-aways', {
+                token: storeToken,
+            }),
+        )
+        const json = await res.json()
+        expect(res.status).toBe(200)
+
+        const cs001 = json.data.cabinets.find((c: any) => c.code === 'CS-001')
+        const cs002 = json.data.cabinets.find((c: any) => c.code === 'CS-002')
+        expect(cs001.storedKg).toBe(0)
+        expect(cs001.activeLotCount).toBe(0)
+        expect(cs002.storedKg).toBe(300)
+        expect(cs002.activeLotCount).toBe(1)
+        expect(cs002.headOfFifoLotNo).toBe('RM-261208-05')
+    })
 })
