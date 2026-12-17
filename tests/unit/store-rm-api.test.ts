@@ -445,6 +445,17 @@ const { mockPrisma, state } = vi.hoisted(() => {
                     )
                     .map(hydrateRequisition)
             }),
+            update: vi.fn(async ({ where, data }: any) => {
+                const existing = dbState.requisitions.get(where.requisitionNo)
+                if (!existing) throw makePrismaError('P2025', 'Not found')
+                const updated = {
+                    ...existing,
+                    ...data,
+                    updatedAt: new Date(),
+                }
+                dbState.requisitions.set(where.requisitionNo, updated)
+                return hydrateRequisition(updated)
+            }),
             delete: vi.fn(async ({ where }: any) => {
                 const existing = dbState.requisitions.get(where.requisitionNo)
                 if (!existing) throw makePrismaError('P2025', 'Not found')
@@ -658,7 +669,10 @@ import {
     GET as requisitionReturnsGet,
     POST as requisitionReturnsPost,
 } from '@/app/api/store/requisition-returns/route'
-import { DELETE as requisitionDelete } from '@/app/api/store/requisitions/[requisitionNo]/route'
+import {
+    PATCH as requisitionPatch,
+    DELETE as requisitionDelete,
+} from '@/app/api/store/requisitions/[requisitionNo]/route'
 
 function makeNextRequest(
     url: string,
@@ -1688,5 +1702,144 @@ describe('Store RM Receiving, Cold Storage & Strict FIFO API', () => {
         expect(cs002.storedKg).toBe(300)
         expect(cs002.activeLotCount).toBe(1)
         expect(cs002.headOfFifoLotNo).toBe('RM-261208-05')
+    })
+
+    it('supports manual closing of partially-issued requisitions and auto-closes when production starts batch', async () => {
+        state.receivings.set('RM-261217-01', {
+            lotNo: 'RM-261217-01',
+            receivingNo: 'RCV-261217-001',
+            receivedAt: new Date('2026-12-17T01:00:00Z'),
+            rawMaterialSku: 'RM-FAT-01',
+            grossKg: new Prisma.Decimal(3000),
+            tareKg: new Prisma.Decimal(0),
+            netKg: new Prisma.Decimal(3000),
+            remainingKg: new Prisma.Decimal(540),
+            suppliers: [],
+        })
+        state.coldPutAways.push({
+            id: 1,
+            at: new Date('2026-12-17T02:00:00Z'),
+            lotNo: 'RM-261217-01',
+            cabinetCode: 'CS-001',
+            kg: new Prisma.Decimal(3000),
+        })
+
+        // Case 1: Manual close on partially-issued RQ-261217-01 (2,460 / 2,500 kg)
+        state.requisitions.set('RQ-261217-01', {
+            requisitionNo: 'RQ-261217-01',
+            requestedAt: new Date('2026-12-17T03:00:00Z'),
+            neededAt: new Date('2026-12-17T05:00:00Z'),
+            rawMaterialSku: 'RM-FAT-01',
+            kg: new Prisma.Decimal(2500),
+            note: null,
+        })
+
+        // Reject manual close before any issue is recorded
+        const noIssueClose = await requisitionPatch(
+            makeNextRequest('http://localhost/api/store/requisitions/RQ-261217-01', {
+                method: 'PATCH',
+                token: storeToken,
+                body: { action: 'close', reason: 'Close before issue' },
+            }),
+            { params: Promise.resolve({ requisitionNo: 'RQ-261217-01' }) },
+        )
+        expect(noIssueClose.status).toBe(400)
+        expect((await noIssueClose.json()).error.code).toBe(
+            'NO_ISSUES_RECORDED',
+        )
+
+        state.requisitionIssues.push({
+            id: 1,
+            requisitionNo: 'RQ-261217-01',
+            round: 1,
+            issuedAt: new Date('2026-12-17T03:30:00Z'),
+            lotNo: 'RM-261217-01',
+            cabinetCode: 'CS-001',
+            kg: new Prisma.Decimal(2460),
+        })
+
+        const closeRes = await requisitionPatch(
+            makeNextRequest('http://localhost/api/store/requisitions/RQ-261217-01', {
+                method: 'PATCH',
+                token: storeToken,
+                body: {
+                    action: 'close',
+                    reason: 'Production proceeded with 2,460 kg',
+                },
+            }),
+            { params: Promise.resolve({ requisitionNo: 'RQ-261217-01' }) },
+        )
+        expect(closeRes.status).toBe(200)
+        const closeJson = await closeRes.json()
+        expect(closeJson.data.status).toBe('CLOSED_PARTIAL')
+        expect(closeJson.data.isClosedPartial).toBe(true)
+        expect(closeJson.data.isClosed).toBe(true)
+        expect(closeJson.data.pendingKg).toBe(0)
+        expect(closeJson.data.shortfallKg).toBe(40)
+        expect(
+            state.auditLogs.some(
+                (a) =>
+                    a.action === AuditAction.UPDATE &&
+                    a.entityType === 'Requisition' &&
+                    a.entityId === 'RQ-261217-01',
+            ),
+        ).toBe(true)
+
+        // Subsequent auto-FIFO issue on closed RQ returns 409 REQUISITION_ALREADY_CLOSED
+        const issueClosedRes = await autoFifoPost(
+            makeNextRequest('http://localhost/api/store/requisition-issues/auto-fifo', {
+                method: 'POST',
+                token: storeToken,
+                body: {
+                    requisitionNo: 'RQ-261217-01',
+                    issuedAt: '2026-12-17T04:00:00Z',
+                    kg: 40,
+                },
+            }),
+        )
+        expect(issueClosedRes.status).toBe(409)
+        expect((await issueClosedRes.json()).error.code).toBe(
+            'REQUISITION_ALREADY_CLOSED',
+        )
+
+        // Case 2: Auto-close when production starts batch on partial RQ-261217-02
+        state.requisitions.set('RQ-261217-02', {
+            requisitionNo: 'RQ-261217-02',
+            requestedAt: new Date('2026-12-17T03:00:00Z'),
+            neededAt: new Date('2026-12-17T05:00:00Z'),
+            rawMaterialSku: 'RM-FAT-01',
+            kg: new Prisma.Decimal(2500),
+            note: null,
+        })
+        state.requisitionIssues.push({
+            id: 2,
+            requisitionNo: 'RQ-261217-02',
+            round: 1,
+            issuedAt: new Date('2026-12-17T03:30:00Z'),
+            lotNo: 'RM-261217-01',
+            cabinetCode: 'CS-001',
+            kg: new Prisma.Decimal(2400),
+        })
+        state.batches.push({
+            batchNo: 'BT-261217-02',
+            requisitionNo: 'RQ-261217-02',
+            startedAt: new Date('2026-12-17T04:00:00Z'),
+            endedAt: null,
+        })
+
+        const listRes = await requisitionIssuesGet(
+            makeNextRequest('http://localhost/api/store/requisition-issues', {
+                token: storeToken,
+            }),
+        )
+        const listJson = await listRes.json()
+        expect(listRes.status).toBe(200)
+        const rq2 = listJson.data.requisitions.find(
+            (r: any) => r.requisitionNo === 'RQ-261217-02',
+        )
+        expect(rq2.status).toBe('CLOSED_PARTIAL')
+        expect(rq2.isProductionStarted).toBe(true)
+        expect(rq2.pendingKg).toBe(0)
+        expect(rq2.shortfallKg).toBe(100)
     })
 })

@@ -6,6 +6,7 @@ import {
     PiArrowUUpLeftDuotone,
     PiArrowsClockwiseDuotone,
     PiArrowsLeftRightDuotone,
+    PiCheckCircleDuotone,
     PiClockCounterClockwiseDuotone,
     PiCylinderDuotone,
     PiFunnelSimpleDuotone,
@@ -168,13 +169,20 @@ interface RequisitionRow {
     returns: RequisitionReturnRow[]
     batch?: {
         batchNo: string
-        startedAt: string
+        startedAt: string | null
+        endedAt?: string | null
     } | null
     requestedKg: number
     issuedKg: number
     returnedKg: number
     netIssuedKg: number
+    shortfallKg?: number
     pendingKg: number
+    status?: 'FULFILLED' | 'CLOSED_PARTIAL' | 'PENDING'
+    isFulfilled?: boolean
+    isClosed?: boolean
+    isClosedPartial?: boolean
+    isProductionStarted?: boolean
     nextRound: number
 }
 
@@ -615,7 +623,9 @@ export default function StorePage() {
         () =>
             requisitions.map((r) => ({
                 value: r.requisitionNo,
-                label: `${r.requisitionNo} (${r.rawMaterialSku} • Pending ${formatKg(r.pendingKg)} kg)`,
+                label: r.isClosedPartial
+                    ? `${r.requisitionNo} (${r.rawMaterialSku} • ปิดเบิกแล้ว)`
+                    : `${r.requisitionNo} (${r.rawMaterialSku} • Pending ${formatKg(r.pendingKg)} kg)`,
             })),
         [requisitions],
     )
@@ -967,6 +977,51 @@ export default function StorePage() {
                     await loadAll()
                 } catch {
                     setPageError('Network error while deleting requisition')
+                    setAuditDialog(null)
+                } finally {
+                    setAuditSubmitting(false)
+                }
+            },
+        })
+    }
+
+    const requestCloseRequisition = (reqRow: RequisitionRow) => {
+        const shortfallKg =
+            reqRow.shortfallKg ??
+            Math.max(0, round3(reqRow.requestedKg - reqRow.netIssuedKg))
+        setAuditDialog({
+            title: `ปิดการเบิก ${reqRow.requisitionNo} (${formatKg(reqRow.netIssuedKg)} / ${formatKg(reqRow.requestedKg)} kg • ขาด ${formatKg(shortfallKg)} kg)`,
+            confirmLabel: 'ปิดการเบิก (เริ่มผลิต)',
+            onConfirm: async (reason: string) => {
+                setAuditSubmitting(true)
+                try {
+                    const res = await fetch(
+                        `/api/store/requisitions/${encodeURIComponent(reqRow.requisitionNo)}`,
+                        {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ action: 'close', reason }),
+                        },
+                    )
+                    const json = await res.json()
+                    if (!res.ok || !json.ok) {
+                        setPageError(
+                            extractApiErrorMessage(
+                                json,
+                                'Failed to close requisition',
+                            ),
+                        )
+                        setAuditDialog(null)
+                        return
+                    }
+                    setAuditDialog(null)
+                    setActionMessage(
+                        `Closed ${reqRow.requisitionNo} at ${formatKg(reqRow.netIssuedKg)} / ${formatKg(reqRow.requestedKg)} kg`,
+                    )
+                    notifyPendingWorkUpdated()
+                    await loadAll()
+                } catch {
+                    setPageError('Network error while closing requisition')
                     setAuditDialog(null)
                 } finally {
                     setAuditSubmitting(false)
@@ -1369,8 +1424,29 @@ export default function StorePage() {
                             {formatKg(row.original.requestedKg)} kg
                         </div>
                         <div className="text-gray-500">
-                            Pending: {formatKg(row.original.pendingKg)} kg •
-                            Ret: {formatKg(row.original.returnedKg)} kg
+                            {row.original.isClosedPartial ? (
+                                <>
+                                    ปิดเบิกแล้ว (ขาด{' '}
+                                    {formatKg(
+                                        row.original.shortfallKg ??
+                                            Math.max(
+                                                0,
+                                                round3(
+                                                    row.original.requestedKg -
+                                                        row.original.netIssuedKg,
+                                                ),
+                                            ),
+                                    )}{' '}
+                                    kg) • Ret:{' '}
+                                    {formatKg(row.original.returnedKg)} kg
+                                </>
+                            ) : (
+                                <>
+                                    Pending: {formatKg(row.original.pendingKg)}{' '}
+                                    kg • Ret: {formatKg(row.original.returnedKg)}{' '}
+                                    kg
+                                </>
+                            )}
                         </div>
                     </div>
                 ),
@@ -1379,13 +1455,32 @@ export default function StorePage() {
                 id: 'status',
                 header: 'Status',
                 accessorFn: (row) =>
-                    row.pendingKg <= 0 ? 'FULFILLED' : 'PENDING',
-                cell: ({ row }) =>
-                    row.original.pendingKg <= 0 ? (
+                    row.isClosedPartial
+                        ? row.isProductionStarted
+                            ? 'CLOSED · PROD'
+                            : 'CLOSED'
+                        : row.pendingKg <= 0
+                          ? 'FULFILLED'
+                          : 'PENDING',
+                cell: ({ row }) => {
+                    if (row.original.isClosedPartial) {
+                        return (
+                            <StatusPill
+                                status="PASS"
+                                code={
+                                    row.original.isProductionStarted
+                                        ? 'CLOSED · PROD'
+                                        : 'CLOSED'
+                                }
+                            />
+                        )
+                    }
+                    return row.original.pendingKg <= 0 ? (
                         <StatusPill status="PASS" code="FULFILLED" />
                     ) : (
                         <StatusPill status="PENDING" code="PENDING" />
-                    ),
+                    )
+                },
             },
             {
                 id: 'actions',
@@ -1398,6 +1493,10 @@ export default function StorePage() {
                         )
                     }
                     const req = row.original
+                    const isClosed =
+                        Boolean(req.isClosed) || req.pendingKg <= 0
+                    const canManualClose =
+                        req.netIssuedKg > 0 && req.pendingKg > 0 && !isClosed
                     const hasLinkedBatch = Boolean(req.batch)
                     const hasMovements =
                         req.issues.length > 0 || req.returns.length > 0
@@ -1412,10 +1511,23 @@ export default function StorePage() {
                         <div className="flex items-center gap-2">
                             <IconActionButton
                                 icon={<PiQueueDuotone />}
-                                label={`Auto-FIFO issue ${req.requisitionNo}`}
+                                label={
+                                    isClosed
+                                        ? `${req.requisitionNo} is closed`
+                                        : `Auto-FIFO issue ${req.requisitionNo}`
+                                }
                                 tone="primary"
+                                disabled={isClosed}
                                 onClick={() => openIssueDrawer(req)}
                             />
+                            {canManualClose && (
+                                <IconActionButton
+                                    icon={<PiCheckCircleDuotone />}
+                                    label={`ปิดการเบิก ${req.requisitionNo} (ไม่ต้องครบตาม Plan)`}
+                                    tone="success"
+                                    onClick={() => requestCloseRequisition(req)}
+                                />
+                            )}
                             {req.netIssuedKg > 0 && (
                                 <IconActionButton
                                     icon={<PiArrowUUpLeftDuotone />}
@@ -1982,8 +2094,10 @@ export default function StorePage() {
                                         },
                                         {
                                             id: 'done',
-                                            label: 'จ่ายครบแล้ว',
-                                            predicate: (r) => r.pendingKg <= 0,
+                                            label: 'ปิดการเบิก / ครบแล้ว',
+                                            predicate: (r) =>
+                                                Boolean(r.isClosed) ||
+                                                r.pendingKg <= 0,
                                         },
                                     ]}
                                     searchPlaceholder="Search RQ number, RM SKU, batch..."

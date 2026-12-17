@@ -98,4 +98,54 @@ describe('GET /api/notifications/pending', () => {
             },
         ])
     })
+
+    it('excludes partially-issued requisitions once production starts or manual close tag is present', async () => {
+        mockPrisma.finishGood.findMany.mockResolvedValue([])
+        mockPrisma.cracklingLot.findMany.mockResolvedValue([])
+        mockPrisma.qaInspection.findMany.mockResolvedValue([])
+        mockPrisma.requisition.findMany.mockResolvedValue([
+            // Still pending (unstarted partial issue) -> counted
+            {
+                kg: 2500,
+                note: null,
+                issues: [{ kg: 2000 }],
+                returns: [],
+                batch: { startedAt: null, endedAt: null },
+            },
+            // Partial issue with batch started -> auto-closed, excluded
+            {
+                kg: 2500,
+                note: null,
+                issues: [{ kg: 2460 }],
+                returns: [],
+                batch: {
+                    startedAt: new Date('2026-12-17T06:00:00Z'),
+                    endedAt: null,
+                },
+            },
+            // Partial issue manually closed -> excluded
+            {
+                kg: 2500,
+                note: '[CLOSED_PARTIAL] Proceed with 2,460 kg',
+                issues: [{ kg: 2460 }],
+                returns: [],
+                batch: null,
+            },
+        ])
+
+        const res = await GET(new Request('http://localhost/api/notifications/pending'))
+        const body = await res.json()
+
+        expect(res.status).toBe(200)
+        expect(body.data.totalCount).toBe(1)
+        expect(body.data.items).toEqual([
+            {
+                id: 'pending-requisitions',
+                label: 'ใบเบิก RM รอจ่าย (FIFO)',
+                count: 1,
+                href: '/store?tab=issues-returns',
+                tone: 'warning',
+            },
+        ])
+    })
 })

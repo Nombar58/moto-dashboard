@@ -8,6 +8,7 @@ import {
     type OpenSalesOrderInput,
 } from '@/lib/domain/mrp'
 import { computeBatchYieldMetrics } from '@/lib/domain/production'
+import { computeRequisitionFulfillment } from '@/lib/domain/store-rm'
 
 export const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000
 const MS_PER_DAY = 86_400_000
@@ -1816,10 +1817,17 @@ async function getStoreDashboard(
                 neededAt: true,
                 rawMaterialSku: true,
                 kg: true,
+                note: true,
                 rawMaterial: { select: { name: true } },
                 issues: { select: { kg: true } },
                 returns: { select: { kg: true } },
-                batch: { select: { batchNo: true } },
+                batch: {
+                    select: {
+                        batchNo: true,
+                        startedAt: true,
+                        endedAt: true,
+                    },
+                },
             },
         }),
         prisma.receiving.findMany({
@@ -1852,28 +1860,27 @@ async function getStoreDashboard(
 
     const pendingRequisitions: StorePendingRequisitionItem[] = []
     for (const req of requisitions) {
-        const requestedKg = round3(Number(req.kg))
-        const issuedKg = round3(
-            req.issues.reduce((s, i) => s + Number(i.kg), 0),
-        )
-        const returnedKg = round3(
-            req.returns.reduce((s, r) => s + Number(r.kg), 0),
-        )
-        const netIssuedKg = round3(issuedKg - returnedKg)
-        const remainingToIssueKg = round3(
-            Math.max(0, requestedKg - netIssuedKg),
-        )
-        if (remainingToIssueKg > 0.001) {
+        const issuedKg = req.issues.reduce((s, i) => s + Number(i.kg), 0)
+        const returnedKg = req.returns.reduce((s, r) => s + Number(r.kg), 0)
+        const fulfillment = computeRequisitionFulfillment({
+            requestedKg: Number(req.kg),
+            issuedKg,
+            returnedKg,
+            note: req.note,
+            batchStartedAt: req.batch?.startedAt,
+            batchEndedAt: req.batch?.endedAt,
+        })
+        if (fulfillment.pendingKg > 0.001) {
             pendingRequisitions.push({
                 requisitionNo: req.requisitionNo,
                 requestedAt: new Date(req.requestedAt).toISOString(),
                 neededAt: new Date(req.neededAt).toISOString(),
                 rawMaterialSku: req.rawMaterialSku,
                 rawMaterialName: req.rawMaterial?.name ?? req.rawMaterialSku,
-                requestedKg,
-                issuedKg,
-                returnedKg,
-                remainingToIssueKg,
+                requestedKg: fulfillment.requestedKg,
+                issuedKg: fulfillment.issuedKg,
+                returnedKg: fulfillment.returnedKg,
+                remainingToIssueKg: fulfillment.pendingKg,
                 batchNo: req.batch?.batchNo ?? null,
             })
         }

@@ -17,6 +17,7 @@ import { requireActiveSession } from '@/lib/auth/session'
 import { writeAuditLog } from '@/lib/domain/audit'
 import { DomainError, round3 } from '@/lib/domain/fifo'
 import {
+    computeRequisitionFulfillment,
     executeRequisitionIssueTx,
     REQUISITION_INCLUDE,
 } from '@/lib/domain/store-rm'
@@ -91,15 +92,22 @@ export async function GET(req: Request) {
         ])
 
         const enrichedRequisitions = requisitions.map((reqRow) => {
-            const requestedKg = round3(Number(reqRow.kg))
-            const issuedKg = round3(
-                reqRow.issues.reduce((sum, i) => sum + Number(i.kg), 0),
+            const issuedKg = reqRow.issues.reduce(
+                (sum, i) => sum + Number(i.kg),
+                0,
             )
-            const returnedKg = round3(
-                reqRow.returns.reduce((sum, r) => sum + Number(r.kg), 0),
+            const returnedKg = reqRow.returns.reduce(
+                (sum, r) => sum + Number(r.kg),
+                0,
             )
-            const netIssuedKg = round3(issuedKg - returnedKg)
-            const pendingKg = Math.max(0, round3(requestedKg - netIssuedKg))
+            const fulfillment = computeRequisitionFulfillment({
+                requestedKg: Number(reqRow.kg),
+                issuedKg,
+                returnedKg,
+                note: reqRow.note,
+                batchStartedAt: reqRow.batch?.startedAt,
+                batchEndedAt: reqRow.batch?.endedAt,
+            })
             const nextRound =
                 reqRow.issues.reduce(
                     (max, i) => (i.round > max ? i.round : max),
@@ -108,11 +116,7 @@ export async function GET(req: Request) {
 
             return {
                 ...reqRow,
-                requestedKg,
-                issuedKg,
-                returnedKg,
-                netIssuedKg,
-                pendingKg,
+                ...fulfillment,
                 nextRound,
             }
         })

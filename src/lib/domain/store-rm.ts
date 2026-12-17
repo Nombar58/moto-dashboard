@@ -74,9 +74,80 @@ export const REQUISITION_INCLUDE = {
         select: {
             batchNo: true,
             startedAt: true,
+            endedAt: true,
         },
     },
 } satisfies Prisma.RequisitionInclude
+
+export const CLOSED_PARTIAL_NOTE_TAG = '[CLOSED_PARTIAL]'
+
+export type RequisitionFulfillmentStatus =
+    | 'FULFILLED'
+    | 'CLOSED_PARTIAL'
+    | 'PENDING'
+
+export interface RequisitionFulfillmentSummary {
+    requestedKg: number
+    issuedKg: number
+    returnedKg: number
+    netIssuedKg: number
+    shortfallKg: number
+    isFulfilled: boolean
+    isProductionStarted: boolean
+    isManuallyClosed: boolean
+    isClosedPartial: boolean
+    isClosed: boolean
+    pendingKg: number
+    status: RequisitionFulfillmentStatus
+}
+
+export function computeRequisitionFulfillment(params: {
+    requestedKg: number
+    issuedKg: number
+    returnedKg: number
+    note?: string | null
+    batchStartedAt?: Date | string | null
+    batchEndedAt?: Date | string | null
+}): RequisitionFulfillmentSummary {
+    const requestedKg = round3(params.requestedKg)
+    const issuedKg = round3(params.issuedKg)
+    const returnedKg = round3(params.returnedKg)
+    const netIssuedKg = round3(issuedKg - returnedKg)
+    const shortfallKg = Math.max(0, round3(requestedKg - netIssuedKg))
+    const isFulfilled = shortfallKg <= 0.001
+    const isProductionStarted = Boolean(
+        params.batchStartedAt || params.batchEndedAt,
+    )
+    const isManuallyClosed = Boolean(
+        params.note?.includes(CLOSED_PARTIAL_NOTE_TAG),
+    )
+    const isClosedPartial =
+        !isFulfilled &&
+        netIssuedKg > 0 &&
+        (isProductionStarted || isManuallyClosed)
+    const isClosed = isFulfilled || isClosedPartial
+    const pendingKg = isClosed ? 0 : shortfallKg
+    const status: RequisitionFulfillmentStatus = isFulfilled
+        ? 'FULFILLED'
+        : isClosedPartial
+          ? 'CLOSED_PARTIAL'
+          : 'PENDING'
+
+    return {
+        requestedKg,
+        issuedKg,
+        returnedKg,
+        netIssuedKg,
+        shortfallKg,
+        isFulfilled,
+        isProductionStarted,
+        isManuallyClosed,
+        isClosedPartial,
+        isClosed,
+        pendingKg,
+        status,
+    }
+}
 
 /**
  * Verifies that `rawMaterialSku` and every `supplierCode` exist in Master Data.
@@ -177,6 +248,13 @@ export async function executeRequisitionIssueTx(
         include: {
             issues: { select: { round: true, kg: true } },
             returns: { select: { kg: true } },
+            batch: {
+                select: {
+                    batchNo: true,
+                    startedAt: true,
+                    endedAt: true,
+                },
+            },
         },
     })
 
@@ -207,9 +285,29 @@ export async function executeRequisitionIssueTx(
     const returnedSoFar = round3(
         requisition.returns.reduce((sum, r) => sum + Number(r.kg), 0),
     )
-    const pendingKg = round3(
-        Number(requisition.kg) - (issuedSoFar - returnedSoFar),
-    )
+    const fulfillment = computeRequisitionFulfillment({
+        requestedKg: Number(requisition.kg),
+        issuedKg: issuedSoFar,
+        returnedKg: returnedSoFar,
+        note: requisition.note,
+        batchStartedAt: requisition.batch?.startedAt,
+        batchEndedAt: requisition.batch?.endedAt,
+    })
+
+    if (fulfillment.isClosedPartial) {
+        throw new DomainError(
+            409,
+            'REQUISITION_ALREADY_CLOSED',
+            `Requisition ${params.requisitionNo} is already closed for production`,
+            {
+                requisitionNo: params.requisitionNo,
+                netIssuedKg: fulfillment.netIssuedKg,
+                shortfallKg: fulfillment.shortfallKg,
+            },
+        )
+    }
+
+    const pendingKg = fulfillment.pendingKg
 
     const requestedKg =
         params.kg !== undefined ? round3(params.kg) : pendingKg

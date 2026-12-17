@@ -21,6 +21,13 @@ export const StoreAuditReasonBodySchema = z
     })
     .strict()
 
+export const CloseRequisitionSchema = z
+    .object({
+        action: z.literal('close'),
+        reason: z.string().trim().min(1, 'Audit reason is required').max(500),
+    })
+    .strict()
+
 // ============================================================================
 // RM Receivings
 // ============================================================================

@@ -2,6 +2,7 @@ import { prisma } from '@/lib/db'
 import { apiOk, handleApiError } from '@/lib/api/response'
 import { hasPermission } from '@/lib/auth/rbac'
 import { requireActiveSession } from '@/lib/auth/session'
+import { computeRequisitionFulfillment } from '@/lib/domain/store-rm'
 
 export type PendingWorkTone = 'danger' | 'warning' | 'primary'
 
@@ -44,8 +45,12 @@ export async function GET(req: Request) {
                 ? prisma.requisition.findMany({
                       select: {
                           kg: true,
+                          note: true,
                           issues: { select: { kg: true } },
                           returns: { select: { kg: true } },
+                          batch: {
+                              select: { startedAt: true, endedAt: true },
+                          },
                       },
                   })
                 : Promise.resolve([]),
@@ -91,15 +96,23 @@ export async function GET(req: Request) {
 
         if (canStore) {
             const pendingReqCount = requisitions.filter((r) => {
-                const issued = r.issues.reduce(
+                const issuedKg = r.issues.reduce(
                     (s, i) => s + Number(i.kg ?? 0),
                     0,
                 )
-                const returned = r.returns.reduce(
+                const returnedKg = r.returns.reduce(
                     (s, ret) => s + Number(ret.kg ?? 0),
                     0,
                 )
-                return Number(r.kg) - (issued - returned) > 0.001
+                const fulfillment = computeRequisitionFulfillment({
+                    requestedKg: Number(r.kg),
+                    issuedKg,
+                    returnedKg,
+                    note: r.note,
+                    batchStartedAt: r.batch?.startedAt,
+                    batchEndedAt: r.batch?.endedAt,
+                })
+                return fulfillment.pendingKg > 0.001
             }).length
 
             if (pendingReqCount > 0) {
