@@ -54,7 +54,11 @@
 	.erp-table-toolbar,
 	.erp-table-pagination,
 	.drawer-portal,
-	.dialog-portal {
+	.dialog-portal,
+	.tooltip,
+	[role='tooltip'],
+	[data-floating-ui-portal],
+	.toast {
 		display: none !important;
 	}
 

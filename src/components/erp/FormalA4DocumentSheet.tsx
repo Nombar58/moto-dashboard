@@ -45,6 +45,12 @@ export function FormalA4DocumentSheet({
     children,
 }: FormalA4DocumentSheetProps) {
     const handlePrint = () => {
+        if (
+            typeof document !== 'undefined' &&
+            document.activeElement instanceof HTMLElement
+        ) {
+            document.activeElement.blur()
+        }
         if (typeof window !== 'undefined' && typeof window.print === 'function') {
             window.print()
         }

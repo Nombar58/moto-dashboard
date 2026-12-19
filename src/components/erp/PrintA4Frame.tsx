@@ -24,6 +24,12 @@ export function PrintA4Frame({
     className,
 }: PrintA4FrameProps) {
     const handlePrint = () => {
+        if (
+            typeof document !== 'undefined' &&
+            document.activeElement instanceof HTMLElement
+        ) {
+            document.activeElement.blur()
+        }
         if (typeof window !== 'undefined' && typeof window.print === 'function') {
             window.print()
         }

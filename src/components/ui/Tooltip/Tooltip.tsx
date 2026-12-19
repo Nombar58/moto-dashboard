@@ -93,6 +93,7 @@ const Tooltip = (props: TooltipProps) => {
                             ref={refs.setFloating}
                             className={classNames(
                                 defaultTooltipClass,
+                                'no-print print:hidden',
                                 className,
                             )}
                             initial={{
