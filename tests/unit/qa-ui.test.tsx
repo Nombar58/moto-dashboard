@@ -19,6 +19,9 @@ import AuthProvider, {
     type ClientSession,
 } from '@/components/auth/AuthProvider'
 import QaPage from '@/app/(protected)/qa/page'
+import { CoaPrintModal } from '@/app/(protected)/qa/_components/CoaPrintModal'
+import { CoaTab } from '@/app/(protected)/qa/_components/CoaTab'
+import { buildCoaPrintPayload } from '@/lib/domain/qa'
 
 const QA_SESSION: ClientSession = {
     userId: 1,
@@ -517,5 +520,209 @@ describe('QaPage UI', () => {
         expect(
             screen.queryByRole('button', { name: /\+ Inspect/i }),
         ).not.toBeInTheDocument()
+    })
+
+    it('lists all unique CL lots from delivery items on buildCoaPrintPayload, CoaPrintModal, and CoaTab', () => {
+        const mockCoa = {
+            coaNo: 'COA-261215-01',
+            issuedAt: new Date('2026-12-15T05:00:00.000Z'),
+            deliveryNo: 'DN-261215-01',
+            clLotNo: 'CL-261210-01',
+            ckLotNo: null,
+            customerCode: 'CUS-001',
+            productSku: 'TALLOW-A',
+            ffaPct: '0.45',
+            mcPct: '0.15',
+            moisturePct: null,
+            specCode: 'FG-OIL',
+            specVersion: 1,
+            status: 'ISSUED',
+            issuedBy: 1,
+            customer: {
+                code: 'CUS-001',
+                name: 'Bangkok Oleo',
+                taxId: null,
+                contactName: null,
+                phone: null,
+                email: null,
+                address: 'Bangkok',
+            },
+            product: {
+                sku: 'TALLOW-A',
+                name: 'Beef Tallow (Regular grade)',
+                description: null,
+            },
+            spec: {
+                specCode: 'FG-OIL',
+                specVersion: 1,
+                stage: 'POST_CONSOLIDATION',
+                maxFfaPct: '5.00',
+                maxMcPct: '1.00',
+                maxMoisturePct: null,
+            },
+            issuer: {
+                id: 1,
+                fullName: 'QA Lead',
+                email: 'qa@motofood.co.th',
+            },
+            consolidation: {
+                clLotNo: 'CL-261210-01',
+                consolidatedAt: new Date('2026-12-10T04:00:00.000Z'),
+                outputKg: '1000.000',
+            },
+            cracklingLot: null,
+            delivery: {
+                deliveryNo: 'DN-261215-01',
+                soNumber: 'SO-261215-01',
+                deliveryDate: new Date('2026-12-15T00:00:00.000Z'),
+                dispatchedAt: new Date('2026-12-15T04:00:00.000Z'),
+                vehicleNo: '70-1234',
+                salesOrder: {
+                    customerPoRef: 'PO-123',
+                    lines: [],
+                },
+                items: [
+                    {
+                        id: 1,
+                        packageNo: 'PK-01',
+                        ckLotNo: null,
+                        kg: '500.000',
+                        packaging: {
+                            packageNo: 'PK-01',
+                            clLotNo: 'CL-261210-01',
+                            netKg: '500.000',
+                        },
+                        cracklingLot: null,
+                    },
+                    {
+                        id: 2,
+                        packageNo: 'PK-02',
+                        ckLotNo: null,
+                        kg: '300.000',
+                        packaging: {
+                            packageNo: 'PK-02',
+                            clLotNo: 'CL-261211-01',
+                            netKg: '300.000',
+                        },
+                        cracklingLot: null,
+                    },
+                    {
+                        id: 3,
+                        packageNo: 'PK-03',
+                        ckLotNo: null,
+                        kg: '200.000',
+                        packaging: {
+                            packageNo: 'PK-03',
+                            clLotNo: 'CL-261210-01',
+                            netKg: '200.000',
+                        },
+                        cracklingLot: null,
+                    },
+                ],
+            },
+        }
+
+        const payload = buildCoaPrintPayload(
+            mockCoa as unknown as Parameters<typeof buildCoaPrintPayload>[0],
+        )
+
+        expect(payload.references.clLotNos).toEqual([
+            'CL-261210-01',
+            'CL-261211-01',
+        ])
+        expect(payload.references.ckLotNos).toEqual([])
+        expect(payload.references.totalNetKg).toBe(1000)
+
+        const { unmount } = render(
+            <CoaPrintModal coa={payload} onClose={vi.fn()} />,
+        )
+        expect(
+            screen.getByText('CL-261210-01, CL-261211-01'),
+        ).toBeInTheDocument()
+        unmount()
+
+        render(
+            <CoaTab
+                canWrite={false}
+                certificates={[
+                    {
+                        coaNo: 'COA-261215-01',
+                        issuedAt: '2026-12-15T05:00:00.000Z',
+                        deliveryNo: 'DN-261215-01',
+                        clLotNo: 'CL-261210-01',
+                        ckLotNo: null,
+                        customerCode: 'CUS-001',
+                        productSku: 'TALLOW-A',
+                        ffaPct: '0.45',
+                        mcPct: '0.15',
+                        moisturePct: null,
+                        specCode: 'FG-OIL',
+                        specVersion: 1,
+                        status: 'ISSUED',
+                        issuedBy: 1,
+                        customer: { code: 'CUS-001', name: 'Bangkok Oleo' },
+                        product: {
+                            sku: 'TALLOW-A',
+                            name: 'Beef Tallow (Regular grade)',
+                        },
+                        delivery: {
+                            deliveryNo: 'DN-261215-01',
+                            soNumber: 'SO-261215-01',
+                            customerCode: 'CUS-001',
+                            deliveryDate: '2026-12-15T00:00:00.000Z',
+                            dispatchedAt: '2026-12-15T04:00:00.000Z',
+                            vehicleNo: '70-1234',
+                            items: [
+                                {
+                                    id: 1,
+                                    packageNo: 'PK-01',
+                                    ckLotNo: null,
+                                    kg: '500.000',
+                                    packaging: {
+                                        packageNo: 'PK-01',
+                                        clLotNo: 'CL-261210-01',
+                                        netKg: '500.000',
+                                    },
+                                    cracklingLot: null,
+                                },
+                                {
+                                    id: 2,
+                                    packageNo: 'PK-02',
+                                    ckLotNo: null,
+                                    kg: '300.000',
+                                    packaging: {
+                                        packageNo: 'PK-02',
+                                        clLotNo: 'CL-261211-01',
+                                        netKg: '300.000',
+                                    },
+                                    cracklingLot: null,
+                                },
+                            ],
+                        },
+                    },
+                ]}
+                pendingCoaDeliveries={[]}
+                options={{
+                    deliveries: [],
+                    consolidations: [],
+                    packages: [],
+                    cracklingLots: [],
+                    customers: [],
+                    products: [],
+                    specs: [],
+                }}
+                onDataChanged={vi.fn()}
+                onActionMessage={vi.fn()}
+                onPageError={vi.fn()}
+                onPrintCoa={vi.fn()}
+                onOpenAuditDialog={vi.fn()}
+                onCloseAuditDialog={vi.fn()}
+                onSetAuditSubmitting={vi.fn()}
+            />,
+        )
+
+        expect(
+            screen.getByText('CL: CL-261210-01, CL-261211-01'),
+        ).toBeInTheDocument()
     })
 })

@@ -23,13 +23,6 @@ export function DeliveryNotePrintModal({
     )
     const isPackagedOil = delivery.items.some((item) => Boolean(item.packageNo))
 
-    const customerContact = [
-        delivery.customer?.contactName,
-        delivery.customer?.phone,
-    ]
-        .filter(Boolean)
-        .join(' · ')
-
     return (
         <div
             role="dialog"
@@ -40,6 +33,7 @@ export function DeliveryNotePrintModal({
             <FormalA4DocumentSheet
                 previewTitle={`Delivery Note · ${delivery.deliveryNo}`}
                 docTitle="DELIVERY NOTE (DN)"
+                formDocNo="FM-QC-004"
                 docNo={delivery.deliveryNo}
                 onClose={onClose}
             >
@@ -53,22 +47,12 @@ export function DeliveryNotePrintModal({
                             : ''}
                     </dd>
 
-                    <dt className="text-gray-900">Customer code :</dt>
-                    <dd className="text-black">{delivery.customerCode}</dd>
-
                     {delivery.customer?.address && (
                         <>
                             <dt className="text-gray-900">Address :</dt>
                             <dd className="text-black">
                                 {delivery.customer.address}
                             </dd>
-                        </>
-                    )}
-
-                    {customerContact && (
-                        <>
-                            <dt className="text-gray-900">Contact :</dt>
-                            <dd className="text-black">{customerContact}</dd>
                         </>
                     )}
 
@@ -168,27 +152,7 @@ export function DeliveryNotePrintModal({
                                             </td>
                                             <td className="border border-black px-3 py-1.5 text-[14px] tabular-nums">
                                                 {pkg ? (
-                                                    <div>
-                                                        <div>
-                                                            CL: {pkg.clLotNo} ·{' '}
-                                                            {pkg.tankCode}
-                                                        </div>
-                                                        <div>
-                                                            Pkg:{' '}
-                                                            {formatDateTimeDisplay(
-                                                                pkg.packagedAt,
-                                                            )}{' '}
-                                                            (G{' '}
-                                                            {formatKg(
-                                                                pkg.grossKg,
-                                                            )}
-                                                            / T{' '}
-                                                            {formatKg(
-                                                                pkg.tareKg,
-                                                            )}
-                                                            )
-                                                        </div>
-                                                    </div>
+                                                    <div>CL: {pkg.clLotNo}</div>
                                                 ) : ck ? (
                                                     <div>
                                                         Collected:{' '}

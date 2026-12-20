@@ -425,6 +425,8 @@ export interface PrintableCoaPayload {
         vehicleNo: string | null
         clLotNo: string | null
         ckLotNo: string | null
+        clLotNos: string[]
+        ckLotNos: string[]
         packageNos: string[]
         totalNetKg: number | null
         mfgDate?: string | null
@@ -583,6 +585,32 @@ export function buildCoaPrintPayload(
     const packageNos = deliveryItems
         .map((it) => it.packageNo)
         .filter((p): p is string => Boolean(p))
+    const deliveryClLotNos = Array.from(
+        new Set(
+            deliveryItems
+                .map((it) => it.packaging?.clLotNo)
+                .filter((cl): cl is string => Boolean(cl)),
+        ),
+    )
+    const clLotNos =
+        deliveryClLotNos.length > 0
+            ? deliveryClLotNos
+            : coa.clLotNo
+              ? [coa.clLotNo]
+              : []
+    const deliveryCkLotNos = Array.from(
+        new Set(
+            deliveryItems
+                .map((it) => it.ckLotNo)
+                .filter((ck): ck is string => Boolean(ck)),
+        ),
+    )
+    const ckLotNos =
+        deliveryCkLotNos.length > 0
+            ? deliveryCkLotNos
+            : coa.ckLotNo
+              ? [coa.ckLotNo]
+              : []
     const totalNetKg =
         deliveryItems.length > 0
             ? Number(
@@ -639,8 +667,10 @@ export function buildCoaPrintPayload(
                 ? new Date(coa.delivery.dispatchedAt).toISOString()
                 : null,
             vehicleNo: coa.delivery?.vehicleNo ?? null,
-            clLotNo: coa.clLotNo ?? null,
-            ckLotNo: coa.ckLotNo ?? null,
+            clLotNo: coa.clLotNo ?? clLotNos[0] ?? null,
+            ckLotNo: coa.ckLotNo ?? ckLotNos[0] ?? null,
+            clLotNos,
+            ckLotNos,
             packageNos,
             totalNetKg,
             mfgDate: mfgSourceDate.toISOString(),

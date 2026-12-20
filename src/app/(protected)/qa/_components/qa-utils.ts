@@ -225,6 +225,8 @@ export interface PrintableCoaData {
         vehicleNo: string | null
         clLotNo: string | null
         ckLotNo: string | null
+        clLotNos?: string[]
+        ckLotNos?: string[]
         packageNos: string[]
         totalNetKg: number | null
         mfgDate?: string | null

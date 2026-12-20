@@ -10,7 +10,11 @@ import { requirePermission } from '@/lib/auth/rbac'
 import { getClientIp, parseJsonBody } from '@/lib/auth/route-helpers'
 import { requireActiveSession } from '@/lib/auth/session'
 import { writeAuditLog } from '@/lib/domain/audit'
-import { resolveCoaMetricsTx, round2 } from '@/lib/domain/coa'
+import {
+    computeWeightedCoaMetrics,
+    resolveCoaMetricsTx,
+    round2,
+} from '@/lib/domain/coa'
 import { assertTimestampChain, DomainError } from '@/lib/domain/fifo'
 import { COA_INCLUDE, resolveQaSpecTx } from '@/lib/domain/qa'
 import { nextDocumentNo } from '@/lib/domain/sequence'
@@ -42,6 +46,26 @@ export async function GET(req: Request) {
                 { deliveryNo: { contains: query.search } },
                 { clLotNo: { contains: query.search } },
                 { ckLotNo: { contains: query.search } },
+                {
+                    delivery: {
+                        items: {
+                            some: {
+                                packaging: {
+                                    clLotNo: { contains: query.search },
+                                },
+                            },
+                        },
+                    },
+                },
+                {
+                    delivery: {
+                        items: {
+                            some: {
+                                ckLotNo: { contains: query.search },
+                            },
+                        },
+                    },
+                },
                 { customerCode: { contains: query.search } },
                 { customer: { name: { contains: query.search } } },
             ]
@@ -190,6 +214,7 @@ export async function POST(req: Request) {
             let resolvedCkLotNo = parsed.ckLotNo ?? null
             let resolvedCustomerCode = parsed.customerCode ?? null
             let resolvedProductSku = parsed.productSku ?? null
+            const deliveryClWeights = new Map<string, number>()
 
             if (parsed.packageNo) {
                 const pkg = await tx.packaging.findUnique({
@@ -260,6 +285,17 @@ export async function POST(req: Request) {
                 }
 
                 if (!resolvedClLotNo && !resolvedCkLotNo) {
+                    for (const it of delivery.items) {
+                        const itemCl = it.packaging?.clLotNo
+                        if (itemCl) {
+                            const prev = deliveryClWeights.get(itemCl) ?? 0
+                            deliveryClWeights.set(
+                                itemCl,
+                                prev + Number(it.kg ?? 0),
+                            )
+                        }
+                    }
+
                     const firstPkgItem = delivery.items.find(
                         (it) => it.packaging?.clLotNo,
                     )
@@ -365,12 +401,46 @@ export async function POST(req: Request) {
             } | null = null
 
             try {
-                const resolved = await resolveCoaMetricsTx(tx, {
-                    clLotNo: resolvedClLotNo ?? undefined,
-                    ckLotNo: resolvedCkLotNo ?? undefined,
-                })
-                autoMetrics = resolved
-                resolvedMethod = resolved.method
+                if (
+                    !parsed.clLotNo &&
+                    !parsed.packageNo &&
+                    deliveryClWeights.size > 1
+                ) {
+                    const clEntries = Array.from(deliveryClWeights.entries())
+                    const perLotMetrics: Array<{
+                        kg: number
+                        metrics: Awaited<ReturnType<typeof resolveCoaMetricsTx>>
+                    }> = []
+                    for (const [clLotNo, kg] of clEntries) {
+                        const metrics = await resolveCoaMetricsTx(tx, {
+                            clLotNo,
+                        })
+                        perLotMetrics.push({ kg, metrics })
+                    }
+                    const weighted = computeWeightedCoaMetrics(
+                        perLotMetrics.map(({ kg, metrics }) => ({
+                            kg,
+                            ffaPct: metrics.ffaPct,
+                            mcPct: metrics.mcPct,
+                        })),
+                    )
+                    const primarySpec = perLotMetrics[0].metrics
+                    autoMetrics = {
+                        ffaPct: weighted.ffaPct,
+                        mcPct: weighted.mcPct,
+                        moisturePct: null,
+                        specCode: primarySpec.specCode,
+                        specVersion: primarySpec.specVersion,
+                    }
+                    resolvedMethod = 'WEIGHTED_BATCH_AVG'
+                } else {
+                    const resolved = await resolveCoaMetricsTx(tx, {
+                        clLotNo: resolvedClLotNo ?? undefined,
+                        ckLotNo: resolvedCkLotNo ?? undefined,
+                    })
+                    autoMetrics = resolved
+                    resolvedMethod = resolved.method
+                }
             } catch (err) {
                 if (
                     err instanceof DomainError &&

@@ -198,6 +198,7 @@ export function RequisitionSlipPrintModal({
                     </div>
                 }
                 docTitle="ใบเบิกวัตถุดิบ (RAW MATERIAL REQUISITION SLIP)"
+                formDocNo="FM-PRO-001"
                 docNo={selected.requisitionNo}
                 onClose={onClose}
             >

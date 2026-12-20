@@ -24,6 +24,7 @@ export interface FormalA4DocumentSheetProps {
     toolbarStart?: ReactNode
     docTitle: string
     docNo: string
+    formDocNo?: string
     company?: CompanyLetterheadInfo
     closeLabel?: string
     onClose: () => void
@@ -39,6 +40,7 @@ export function FormalA4DocumentSheet({
     toolbarStart,
     docTitle,
     docNo,
+    formDocNo,
     company = MOTO_COMPANY_LETTERHEAD,
     closeLabel = 'Close Print Preview',
     onClose,
@@ -107,8 +109,9 @@ export function FormalA4DocumentSheet({
                 <div className="mt-6 text-center text-[20px] font-bold tracking-wide">
                     {docTitle}
                 </div>
-                <div className="mt-2 text-right text-[16px] font-bold">
-                    No. {docNo}
+                <div className="mt-2 text-right text-[16px] font-bold leading-snug">
+                    {formDocNo && <div>Doc No. : {formDocNo}</div>}
+                    <div>No. {docNo}</div>
                 </div>
 
                 {children}

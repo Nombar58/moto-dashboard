@@ -335,7 +335,7 @@ describe('Store Enhancements UI (Tanks, Drum/IBC Tare, Delivery Note Print)', ()
         ).not.toBeInTheDocument()
     })
 
-    it('removes Driver / Carrier and enlarges signature space on DeliveryNotePrintModal', () => {
+    it('renders FM-QC-004, omits Customer code/Contact, simplifies Lot Traceability to CL only, and removes Driver / Carrier on DeliveryNotePrintModal', () => {
         const sampleDelivery: DeliveryRow = {
             deliveryNo: 'DN-261214-01',
             soNumber: 'SO-261214-01',
@@ -360,6 +360,17 @@ describe('Store Enhancements UI (Tanks, Drum/IBC Tare, Delivery Note Print)', ()
                     packageNo: 'PK-261214-01',
                     ckLotNo: null,
                     kg: '740.000',
+                    packaging: {
+                        packageNo: 'PK-261214-01',
+                        packagedAt: '2026-12-14T08:00:00.000Z',
+                        clLotNo: 'CL-261214-01',
+                        tankCode: 'TK-01',
+                        packagingTypeCode: 'IBC',
+                        containerNo: 'IBC-01',
+                        grossKg: '800',
+                        tareKg: '60',
+                        netKg: '740',
+                    },
                 },
             ],
         }
@@ -372,7 +383,24 @@ describe('Store Enhancements UI (Tanks, Drum/IBC Tare, Delivery Note Print)', ()
         )
 
         expect(screen.getByText('DELIVERY NOTE (DN)')).toBeInTheDocument()
-        expect(screen.getByText('No. DN-261214-01')).toBeInTheDocument()
+        const formDocNoEl = screen.getByText('Doc No. : FM-QC-004')
+        const dnNoEl = screen.getByText('No. DN-261214-01')
+        expect(formDocNoEl).toBeInTheDocument()
+        expect(dnNoEl).toBeInTheDocument()
+        expect(
+            Boolean(
+                formDocNoEl.compareDocumentPosition(dnNoEl) &
+                    Node.DOCUMENT_POSITION_FOLLOWING,
+            ),
+        ).toBe(true)
+
+        expect(screen.queryByText(/Customer code/i)).not.toBeInTheDocument()
+        expect(screen.queryByText(/Contact :/i)).not.toBeInTheDocument()
+
+        expect(screen.getByText('CL: CL-261214-01')).toBeInTheDocument()
+        expect(screen.queryByText(/TK-01/)).not.toBeInTheDocument()
+        expect(screen.queryByText(/Pkg:/)).not.toBeInTheDocument()
+
         expect(screen.getByText('MOTO FOODS CO.,LTD.')).toBeInTheDocument()
         expect(screen.getByText('Prepared By (Store)')).toBeInTheDocument()
         expect(screen.getByText('Customer Received By')).toBeInTheDocument()

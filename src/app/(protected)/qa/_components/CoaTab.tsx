@@ -71,6 +71,42 @@ function mapCoaStatusToPill(status: string): StatusPillType {
     return 'PENDING'
 }
 
+function extractCoaLots(row: CoaCertificateRow): {
+    clLotNos: string[]
+    ckLotNos: string[]
+} {
+    const items = row.delivery?.items ?? []
+    const deliveryClLotNos = Array.from(
+        new Set(
+            items
+                .map((it) => it.packaging?.clLotNo)
+                .filter((cl): cl is string => Boolean(cl)),
+        ),
+    )
+    const deliveryCkLotNos = Array.from(
+        new Set(
+            items
+                .map((it) => it.ckLotNo)
+                .filter((ck): ck is string => Boolean(ck)),
+        ),
+    )
+
+    return {
+        clLotNos:
+            deliveryClLotNos.length > 0
+                ? deliveryClLotNos
+                : row.clLotNo
+                  ? [row.clLotNo]
+                  : [],
+        ckLotNos:
+            deliveryCkLotNos.length > 0
+                ? deliveryCkLotNos
+                : row.ckLotNo
+                  ? [row.ckLotNo]
+                  : [],
+    }
+}
+
 export function CoaTab({
     canWrite,
     certificates,
@@ -471,23 +507,28 @@ export function CoaTab({
             {
                 id: 'reference',
                 header: 'DN / Lot Ref',
-                accessorFn: (r) =>
-                    [r.deliveryNo, r.clLotNo, r.ckLotNo]
+                accessorFn: (r) => {
+                    const { clLotNos, ckLotNos } = extractCoaLots(r)
+                    return [r.deliveryNo, ...clLotNos, ...ckLotNos]
                         .filter(Boolean)
-                        .join(' '),
-                cell: ({ row }) => (
-                    <div className="font-mono text-[11px] text-gray-600 dark:text-gray-300">
-                        {row.original.deliveryNo && (
-                            <div>DN: {row.original.deliveryNo}</div>
-                        )}
-                        {row.original.clLotNo && (
-                            <div>CL: {row.original.clLotNo}</div>
-                        )}
-                        {row.original.ckLotNo && (
-                            <div>CK: {row.original.ckLotNo}</div>
-                        )}
-                    </div>
-                ),
+                        .join(' ')
+                },
+                cell: ({ row }) => {
+                    const { clLotNos, ckLotNos } = extractCoaLots(row.original)
+                    return (
+                        <div className="font-mono text-[11px] text-gray-600 dark:text-gray-300">
+                            {row.original.deliveryNo && (
+                                <div>DN: {row.original.deliveryNo}</div>
+                            )}
+                            {clLotNos.length > 0 && (
+                                <div>CL: {clLotNos.join(', ')}</div>
+                            )}
+                            {ckLotNos.length > 0 && (
+                                <div>CK: {ckLotNos.join(', ')}</div>
+                            )}
+                        </div>
+                    )
+                },
             },
             {
                 id: 'ffaPct',

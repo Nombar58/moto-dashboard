@@ -94,7 +94,16 @@ describe('RequisitionSlipPrintModal', () => {
         expect(
             screen.getByText('ใบเบิกวัตถุดิบ (RAW MATERIAL REQUISITION SLIP)'),
         ).toBeInTheDocument()
-        expect(screen.getByText('No. RQ-261217-01')).toBeInTheDocument()
+        const formDocNoEl = screen.getByText('Doc No. : FM-PRO-001')
+        const rqNoEl = screen.getByText('No. RQ-261217-01')
+        expect(formDocNoEl).toBeInTheDocument()
+        expect(rqNoEl).toBeInTheDocument()
+        expect(
+            Boolean(
+                formDocNoEl.compareDocumentPosition(rqNoEl) &
+                    Node.DOCUMENT_POSITION_FOLLOWING,
+            ),
+        ).toBe(true)
         expect(screen.getByText('BT-261217-01')).toBeInTheDocument()
         expect(screen.getByText('ปิดการเบิก (ขาด 40 kg)')).toBeInTheDocument()
         expect(

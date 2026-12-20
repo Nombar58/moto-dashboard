@@ -15,7 +15,24 @@ export interface CoaPrintModalProps {
 export function CoaPrintModal({ coa, onClose }: CoaPrintModalProps) {
     const mfgDate = coa.references.mfgDate ?? coa.issuedAt
     const testDate = coa.references.testDate ?? coa.issuedAt
-    const lotNo = coa.references.clLotNo ?? coa.references.ckLotNo ?? '—'
+    const clLotList =
+        coa.references.clLotNos && coa.references.clLotNos.length > 0
+            ? coa.references.clLotNos
+            : coa.references.clLotNo
+              ? [coa.references.clLotNo]
+              : []
+    const ckLotList =
+        coa.references.ckLotNos && coa.references.ckLotNos.length > 0
+            ? coa.references.ckLotNos
+            : coa.references.ckLotNo
+              ? [coa.references.ckLotNo]
+              : []
+    const lotNo =
+        clLotList.length > 0
+            ? clLotList.join(', ')
+            : ckLotList.length > 0
+              ? ckLotList.join(', ')
+              : '—'
     const quantityShipped =
         coa.references.totalNetKg !== null
             ? `${formatKg(coa.references.totalNetKg)} kg.`
