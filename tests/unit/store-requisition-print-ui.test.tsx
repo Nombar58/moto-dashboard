@@ -45,6 +45,7 @@ const SAMPLE_REQUISITION: PrintableRequisitionRow = {
             issuedAt: '2026-12-17T05:45:00.000Z',
             lotNo: 'RM-261208-05',
             cabinetCode: 'CS-002',
+            zoneCode: 'Z1',
             kg: 2480,
             receiving: {
                 lotNo: 'RM-261208-05',
@@ -114,6 +115,7 @@ describe('RequisitionSlipPrintModal', () => {
         expect(screen.getByText('R1')).toBeInTheDocument()
         expect(screen.getByText('RCV-261208-005')).toBeInTheDocument()
         expect(screen.getAllByText('RM-261208-05')).toHaveLength(2)
+        expect(screen.getByText(/CS-002 · Z1/)).toBeInTheDocument()
         expect(screen.getByText('2,480 kg')).toBeInTheDocument()
 
         // Returns table

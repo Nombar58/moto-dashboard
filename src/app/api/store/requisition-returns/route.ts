@@ -15,6 +15,11 @@ import {
     DomainError,
     round3,
 } from '@/lib/domain/fifo'
+import {
+    isValidZoneForCabinet,
+    normalizeZoneCode,
+    resolveCabinetZoneCount,
+} from '@/lib/domain/cold-zones'
 import { CreateRequisitionReturnSchema } from '@/lib/validators/store'
 
 interface LockedReceivingReturnRow {
@@ -82,7 +87,7 @@ export async function POST(req: Request) {
                 }),
                 tx.coldCabinet.findUnique({
                     where: { code: parsed.cabinetCode },
-                    select: { code: true, status: true },
+                    select: { code: true, status: true, zoneCount: true },
                 }),
             ])
 
@@ -101,6 +106,22 @@ export async function POST(req: Request) {
                     `Cold cabinet ${parsed.cabinetCode} is ${cabinet.status} and cannot receive returns`,
                     'CABINET_INACTIVE',
                     { cabinetCode: parsed.cabinetCode, status: cabinet.status },
+                )
+            }
+
+            const zoneCount = resolveCabinetZoneCount(
+                cabinet.code,
+                cabinet.zoneCount,
+            )
+            const normalizedZone = normalizeZoneCode(parsed.zoneCode)
+            if (
+                normalizedZone &&
+                !isValidZoneForCabinet(cabinet.code, normalizedZone, zoneCount)
+            ) {
+                throw new BadRequestError(
+                    `Invalid zone ${normalizedZone} for ${cabinet.code} (valid: Z1–Z${zoneCount})`,
+                    'INVALID_ZONE',
+                    { cabinetCode: cabinet.code, zoneCode: normalizedZone, zoneCount },
                 )
             }
 
@@ -209,6 +230,7 @@ export async function POST(req: Request) {
                     at: parsed.at,
                     lotNo: parsed.lotNo,
                     cabinetCode: parsed.cabinetCode,
+                    zoneCode: normalizedZone,
                     kg: returnKg,
                 },
                 include: {

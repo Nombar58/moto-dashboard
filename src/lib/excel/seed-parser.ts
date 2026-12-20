@@ -6,6 +6,7 @@ import {
   QaResult,
   QaStage,
 } from '@prisma/client'
+import { resolveCabinetZoneCount } from '@/lib/domain/cold-zones'
 
 export interface ParsedSupplier {
   code: string
@@ -67,6 +68,7 @@ export interface ParsedColdCabinet {
   room: string
   minTempC: number
   maxTempC: number
+  zoneCount?: number
   status: string
 }
 
@@ -615,20 +617,27 @@ function parseAuditWorkbookFromWorkbook(
   const coldCabinets: ParsedColdCabinet[] = readSheetRows(
     wb,
     'ColdCabinets'
-  ).map(({ sheetRow, values }) => ({
-    code: toRequiredString(values.code, `ColdCabinets[${sheetRow}].code`),
-    name: toRequiredString(values.name, `ColdCabinets[${sheetRow}].name`),
-    room: toRequiredString(values.room, `ColdCabinets[${sheetRow}].room`),
-    minTempC: toRequiredNumber(
-      values.minTempC,
-      `ColdCabinets[${sheetRow}].minTempC`
-    ),
-    maxTempC: toRequiredNumber(
-      values.maxTempC,
-      `ColdCabinets[${sheetRow}].maxTempC`
-    ),
-    status: toOptionalString(values.status) ?? 'ACTIVE',
-  }))
+  ).map(({ sheetRow, values }) => {
+    const code = toRequiredString(values.code, `ColdCabinets[${sheetRow}].code`)
+    return {
+      code,
+      name: toRequiredString(values.name, `ColdCabinets[${sheetRow}].name`),
+      room: toRequiredString(values.room, `ColdCabinets[${sheetRow}].room`),
+      minTempC: toRequiredNumber(
+        values.minTempC,
+        `ColdCabinets[${sheetRow}].minTempC`
+      ),
+      maxTempC: toRequiredNumber(
+        values.maxTempC,
+        `ColdCabinets[${sheetRow}].maxTempC`
+      ),
+      zoneCount: resolveCabinetZoneCount(
+        code,
+        toOptionalNumber(values.zoneCount, `ColdCabinets[${sheetRow}].zoneCount`)
+      ),
+      status: toOptionalString(values.status) ?? 'ACTIVE',
+    }
+  })
 
   const receivingSuppliers: ParsedReceivingSupplier[] = readSheetRows(
     wb,

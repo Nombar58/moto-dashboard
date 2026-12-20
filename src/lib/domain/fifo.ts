@@ -138,6 +138,7 @@ export interface IssueRmStrictFifoInput {
 export interface IssuedAllocation {
     lotNo: string
     cabinetCode: string
+    zoneCode?: string | null
     takeKg: number
     round: number
     remainingAfterKg: number
@@ -235,18 +236,57 @@ export async function issueRmStrictFifoTx(
 
     const putAwayByLot = new Map<
         string,
-        { cabinetCode: string; latestAt: Date }
+        {
+            cabinetCode: string
+            zoneCode: string | null
+            latestAt: Date
+            slots: Array<{
+                cabinetCode: string
+                zoneCode: string | null
+                putAwayKg: number
+            }>
+        }
     >()
     for (const pa of putAways) {
         const paAt = toValidDate(pa.at, `coldPutAway.at (${pa.lotNo})`)
+        const paZone =
+            'zoneCode' in pa && typeof pa.zoneCode === 'string' && pa.zoneCode.trim()
+                ? pa.zoneCode.trim()
+                : null
+        const paKg =
+            'kg' in pa && pa.kg !== undefined && pa.kg !== null
+                ? round3(Number(pa.kg))
+                : 0
         const existing = putAwayByLot.get(pa.lotNo)
         if (!existing) {
             putAwayByLot.set(pa.lotNo, {
                 cabinetCode: pa.cabinetCode,
+                zoneCode: paZone,
                 latestAt: paAt,
+                slots: [
+                    {
+                        cabinetCode: pa.cabinetCode,
+                        zoneCode: paZone,
+                        putAwayKg: paKg,
+                    },
+                ],
             })
-        } else if (paAt.getTime() > existing.latestAt.getTime()) {
-            existing.latestAt = paAt
+        } else {
+            if (paAt.getTime() > existing.latestAt.getTime()) {
+                existing.latestAt = paAt
+            }
+            const slotMatch = existing.slots.find(
+                (s) => s.cabinetCode === pa.cabinetCode && s.zoneCode === paZone,
+            )
+            if (slotMatch) {
+                slotMatch.putAwayKg = round3(slotMatch.putAwayKg + paKg)
+            } else {
+                existing.slots.push({
+                    cabinetCode: pa.cabinetCode,
+                    zoneCode: paZone,
+                    putAwayKg: paKg,
+                })
+            }
         }
     }
 
@@ -285,36 +325,187 @@ export async function issueRmStrictFifoTx(
     assertTimestampChain(timestampChecks)
 
     const results: IssuedAllocation[] = []
+    let currentRound = input.round
+    const canQuerySlotHistory =
+        typeof tx.requisitionIssue?.findMany === 'function' &&
+        typeof tx.requisitionReturn?.findMany === 'function'
+
     for (let i = 0; i < fifoAllocations.length; i++) {
         const alloc = fifoAllocations[i]
-        const issueRound = input.round + i
+        const pa = putAwayByLot.get(alloc.lotNo)!
         const beforeKg = lotRemainingMap.get(alloc.lotNo)!
         const remainingAfterKg = round3(beforeKg - alloc.takeKg)
+
+        // Resolve per-(cabinetCode, zoneCode) take splits when a lot sits in multiple slots
+        const slotTakes: Array<{
+            cabinetCode: string
+            zoneCode: string | null
+            takeKg: number
+        }> = []
+
+        if (pa.slots.length > 1 && canQuerySlotHistory) {
+            const [existingIssues, existingReturns] = await Promise.all([
+                tx.requisitionIssue.findMany({
+                    where: { lotNo: alloc.lotNo },
+                    select: { cabinetCode: true, zoneCode: true, kg: true },
+                }),
+                tx.requisitionReturn.findMany({
+                    where: { lotNo: alloc.lotNo },
+                    select: { cabinetCode: true, zoneCode: true, kg: true },
+                }),
+            ])
+
+            const slotBalances = pa.slots.map((s) => ({
+                cabinetCode: s.cabinetCode,
+                zoneCode: s.zoneCode,
+                balanceKg: round3(s.putAwayKg),
+            }))
+
+            const ensureSlot = (cabinetCode: string, zoneCode: string | null) => {
+                let found = slotBalances.find(
+                    (s) => s.cabinetCode === cabinetCode && s.zoneCode === zoneCode,
+                )
+                if (!found) {
+                    found = { cabinetCode, zoneCode, balanceKg: 0 }
+                    slotBalances.push(found)
+                }
+                return found
+            }
+
+            for (const ret of existingReturns) {
+                const retZone =
+                    typeof ret.zoneCode === 'string' && ret.zoneCode.trim()
+                        ? ret.zoneCode.trim()
+                        : null
+                const target = ensureSlot(ret.cabinetCode, retZone)
+                target.balanceKg = round3(target.balanceKg + Number(ret.kg))
+            }
+
+            for (const iss of existingIssues) {
+                const issZone =
+                    typeof iss.zoneCode === 'string' && iss.zoneCode.trim()
+                        ? iss.zoneCode.trim()
+                        : null
+                let remToDeduct = round3(Number(iss.kg))
+                const exact = slotBalances.find(
+                    (s) =>
+                        s.cabinetCode === iss.cabinetCode &&
+                        s.zoneCode === issZone &&
+                        s.balanceKg > 0,
+                )
+                if (exact && remToDeduct > 0) {
+                    const take = round3(Math.min(exact.balanceKg, remToDeduct))
+                    exact.balanceKg = round3(exact.balanceKg - take)
+                    remToDeduct = round3(remToDeduct - take)
+                }
+                if (remToDeduct > 0) {
+                    for (const slot of slotBalances) {
+                        if (remToDeduct <= 0) break
+                        if (slot.cabinetCode !== iss.cabinetCode || slot.balanceKg <= 0) {
+                            continue
+                        }
+                        const take = round3(Math.min(slot.balanceKg, remToDeduct))
+                        slot.balanceKg = round3(slot.balanceKg - take)
+                        remToDeduct = round3(remToDeduct - take)
+                    }
+                }
+                if (remToDeduct > 0) {
+                    for (const slot of slotBalances) {
+                        if (remToDeduct <= 0) break
+                        if (slot.balanceKg <= 0) continue
+                        const take = round3(Math.min(slot.balanceKg, remToDeduct))
+                        slot.balanceKg = round3(slot.balanceKg - take)
+                        remToDeduct = round3(remToDeduct - take)
+                    }
+                }
+            }
+
+            let positiveSlots = slotBalances.filter((s) => s.balanceKg > 0)
+            const positiveTotal = round3(
+                positiveSlots.reduce((sum, s) => sum + s.balanceKg, 0),
+            )
+            if (positiveTotal > beforeKg && positiveTotal > 0) {
+                let allocated = 0
+                positiveSlots = positiveSlots.map((s, idx) => {
+                    if (idx === positiveSlots.length - 1) {
+                        return {
+                            ...s,
+                            balanceKg: Math.max(0, round3(beforeKg - allocated)),
+                        }
+                    }
+                    const scaled = round3((s.balanceKg / positiveTotal) * beforeKg)
+                    allocated = round3(allocated + scaled)
+                    return { ...s, balanceKg: scaled }
+                })
+            }
+
+            let neededFromLot = alloc.takeKg
+            for (const slot of positiveSlots) {
+                if (neededFromLot <= 0) break
+                if (slot.balanceKg <= 0) continue
+                const take = round3(Math.min(neededFromLot, slot.balanceKg))
+                if (take <= 0) continue
+                slotTakes.push({
+                    cabinetCode: slot.cabinetCode,
+                    zoneCode: slot.zoneCode,
+                    takeKg: take,
+                })
+                neededFromLot = round3(neededFromLot - take)
+            }
+
+            if (neededFromLot > 0) {
+                slotTakes.push({
+                    cabinetCode: alloc.cabinetCode,
+                    zoneCode: pa.zoneCode,
+                    takeKg: neededFromLot,
+                })
+            }
+        } else {
+            slotTakes.push({
+                cabinetCode: alloc.cabinetCode,
+                zoneCode: pa.zoneCode,
+                takeKg: alloc.takeKg,
+            })
+        }
 
         await tx.receiving.update({
             where: { lotNo: alloc.lotNo },
             data: { remainingKg: remainingAfterKg },
         })
 
-        const createdIssue = await tx.requisitionIssue.create({
-            data: {
-                requisitionNo: input.requisitionNo,
-                round: issueRound,
-                issuedAt,
-                lotNo: alloc.lotNo,
-                cabinetCode: alloc.cabinetCode,
-                kg: alloc.takeKg,
-            },
-        })
+        let runningLotRemaining = beforeKg
+        for (const slotTake of slotTakes) {
+            const issueRound = currentRound++
+            runningLotRemaining = round3(runningLotRemaining - slotTake.takeKg)
 
-        results.push({
-            lotNo: alloc.lotNo,
-            cabinetCode: alloc.cabinetCode,
-            takeKg: alloc.takeKg,
-            round: issueRound,
-            remainingAfterKg,
-            ...(createdIssue?.id !== undefined ? { issueId: createdIssue.id } : {}),
-        })
+            const createdIssue = await tx.requisitionIssue.create({
+                data: {
+                    requisitionNo: input.requisitionNo,
+                    round: issueRound,
+                    issuedAt,
+                    lotNo: alloc.lotNo,
+                    cabinetCode: slotTake.cabinetCode,
+                    ...(slotTake.zoneCode !== null
+                        ? { zoneCode: slotTake.zoneCode }
+                        : {}),
+                    kg: slotTake.takeKg,
+                },
+            })
+
+            results.push({
+                lotNo: alloc.lotNo,
+                cabinetCode: slotTake.cabinetCode,
+                ...(slotTake.zoneCode !== null
+                    ? { zoneCode: slotTake.zoneCode }
+                    : {}),
+                takeKg: slotTake.takeKg,
+                round: issueRound,
+                remainingAfterKg: runningLotRemaining,
+                ...(createdIssue?.id !== undefined
+                    ? { issueId: createdIssue.id }
+                    : {}),
+            })
+        }
     }
 
     return results

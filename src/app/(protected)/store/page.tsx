@@ -10,6 +10,7 @@ import {
     PiClockCounterClockwiseDuotone,
     PiCylinderDuotone,
     PiFunnelSimpleDuotone,
+    PiMapPinDuotone,
     PiPackageDuotone,
     PiPlusCircleDuotone,
     PiPrinterDuotone,
@@ -50,6 +51,16 @@ import { RmReceivingTab } from './_components/RmReceivingTab'
 import { ReceivingSlipPrintModal } from './_components/ReceivingSlipPrintModal'
 import { RequisitionSlipPrintModal } from './_components/RequisitionSlipPrintModal'
 import {
+    ColdZoneMapPanel,
+    type ColdCabinetZoneMapModel,
+} from './_components/ColdZoneMapPanel'
+import {
+    buildCabinetZones,
+    formatColdLocation,
+    normalizeZoneCode,
+    resolveCabinetZoneCount,
+} from '@/lib/domain/cold-zones'
+import {
     formatDateIsoDisplay,
     groupReceivingsByRcv,
     toDateInputBangkok,
@@ -87,22 +98,24 @@ interface SupplierOption {
     province?: string | null
 }
 
-interface ColdCabinetSummary {
-    code: string
-    name: string
-    room: string
+interface ColdLotLocation {
+    cabinetCode: string
+    zoneCode: string | null
+    kg: number
+}
+
+interface ColdCabinetSummary extends ColdCabinetZoneMapModel {
     minTempC: string | number
     maxTempC: string | number
-    status: string
-    storedKg: number
     activeLotCount: number
-    headOfFifoLotNo: string | null
 }
 
 interface ColdLotRow extends ReceivingRow {
     putAwayTotalKg: number
     unstoredKg: number
     cabinetCodes: string[]
+    locations?: ColdLotLocation[]
+    zoneLabels?: string[]
     isHeadOfFifo: boolean
 }
 
@@ -113,6 +126,7 @@ interface RequisitionIssueRow {
     issuedAt: string
     lotNo: string
     cabinetCode: string
+    zoneCode?: string | null
     kg: string | number
     requisition?: {
         requisitionNo: string
@@ -137,6 +151,7 @@ interface RequisitionReturnRow {
     at: string
     lotNo: string
     cabinetCode: string
+    zoneCode?: string | null
     kg: string | number
     requisition?: {
         requisitionNo: string
@@ -336,6 +351,12 @@ export default function StorePage() {
     const [selectedCabinetCode, setSelectedCabinetCode] = useState<
         string | null
     >(null)
+    const [selectedZoneCode, setSelectedZoneCode] = useState<string | null>(
+        null,
+    )
+    const [zoneMapCabinetCode, setZoneMapCabinetCode] = useState<string | null>(
+        null,
+    )
     const [showColdHistory, setShowColdHistory] = useState(false)
     const [rawMaterials, setRawMaterials] = useState<RawMaterialOption[]>([])
     const [suppliers, setSuppliers] = useState<SupplierOption[]>([])
@@ -402,10 +423,21 @@ export default function StorePage() {
     const [putAwayDrawerOpen, setPutAwayDrawerOpen] = useState(false)
     const [putAwayLotNo, setPutAwayLotNo] = useState('')
     const [putAwayCabinetCode, setPutAwayCabinetCode] = useState('CS-001')
+    const [putAwayZoneCode, setPutAwayZoneCode] = useState('Z1')
     const [putAwayAt, setPutAwayAt] = useState('')
     const [putAwayKg, setPutAwayKg] = useState('')
     const [putAwayError, setPutAwayError] = useState<string | null>(null)
     const [putAwaySubmitting, setPutAwaySubmitting] = useState(false)
+
+    // Zone Assign / Move Drawer
+    const [zoneEditLot, setZoneEditLot] = useState<ColdLotRow | null>(null)
+    const [zoneEditPutAwayId, setZoneEditPutAwayId] = useState<number | null>(
+        null,
+    )
+    const [zoneEditCabinetCode, setZoneEditCabinetCode] = useState('CS-001')
+    const [zoneEditZoneCode, setZoneEditZoneCode] = useState('Z1')
+    const [zoneEditError, setZoneEditError] = useState<string | null>(null)
+    const [zoneEditSubmitting, setZoneEditSubmitting] = useState(false)
 
     // Auto-FIFO Issue Drawer
     const [issueDrawerOpen, setIssueDrawerOpen] = useState(false)
@@ -421,6 +453,7 @@ export default function StorePage() {
     const [returnReqNo, setReturnReqNo] = useState('')
     const [returnLotNo, setReturnLotNo] = useState('')
     const [returnCabinetCode, setReturnCabinetCode] = useState('CS-001')
+    const [returnZoneCode, setReturnZoneCode] = useState('')
     const [returnAt, setReturnAt] = useState('')
     const [returnKg, setReturnKg] = useState('')
     const [returnError, setReturnError] = useState<string | null>(null)
@@ -569,20 +602,79 @@ export default function StorePage() {
         [cabinets],
     )
 
+    const activeZoneMapCabinet = useMemo(() => {
+        if (cabinets.length === 0) return null
+        if (selectedCabinetCode) {
+            return (
+                cabinets.find((c) => c.code === selectedCabinetCode) ??
+                cabinets[0]
+            )
+        }
+        if (zoneMapCabinetCode) {
+            const match = cabinets.find((c) => c.code === zoneMapCabinetCode)
+            if (match) return match
+        }
+        const cabWithFifo = cabinets.find((c) => Boolean(c.headOfFifoLotNo))
+        return cabWithFifo ?? cabinets[0]
+    }, [cabinets, selectedCabinetCode, zoneMapCabinetCode])
+
+    const headOfFifoLocationLabel = useMemo(() => {
+        if (!headOfFifoLot) return ''
+        if (headOfFifoLot.zoneLabels && headOfFifoLot.zoneLabels.length > 0) {
+            return headOfFifoLot.zoneLabels.join(', ')
+        }
+        if (headOfFifoLot.cabinetCodes.length > 0) {
+            return headOfFifoLot.cabinetCodes.join(', ')
+        }
+        return ''
+    }, [headOfFifoLot])
+
     const filteredColdLots = useMemo(() => {
+        const targetCab =
+            selectedCabinetCode ??
+            (selectedZoneCode ? activeZoneMapCabinet?.code ?? null : null)
         return coldLots.filter((lot) => {
             if (!showColdHistory && Number(lot.remainingKg) <= 0) {
                 return false
             }
-            if (
-                selectedCabinetCode &&
-                !lot.cabinetCodes.includes(selectedCabinetCode)
-            ) {
+            if (targetCab && !lot.cabinetCodes.includes(targetCab)) {
                 return false
+            }
+            if (selectedZoneCode && targetCab) {
+                const locs = lot.locations ?? []
+                if (locs.length > 0) {
+                    const matched = locs.some((loc) => {
+                        if (loc.cabinetCode !== targetCab) return false
+                        if (selectedZoneCode === 'UNASSIGNED') {
+                            return !loc.zoneCode
+                        }
+                        return (
+                            normalizeZoneCode(loc.zoneCode) === selectedZoneCode
+                        )
+                    })
+                    if (!matched) return false
+                } else {
+                    const matchedPa = (lot.coldPutAways ?? []).some((pa) => {
+                        if (pa.cabinetCode !== targetCab) return false
+                        if (selectedZoneCode === 'UNASSIGNED') {
+                            return !pa.zoneCode
+                        }
+                        return (
+                            normalizeZoneCode(pa.zoneCode) === selectedZoneCode
+                        )
+                    })
+                    if (!matchedPa) return false
+                }
             }
             return true
         })
-    }, [coldLots, selectedCabinetCode, showColdHistory])
+    }, [
+        coldLots,
+        selectedCabinetCode,
+        selectedZoneCode,
+        activeZoneMapCabinet,
+        showColdHistory,
+    ])
 
     const rawMaterialOptions = useMemo<SelectOption[]>(
         () =>
@@ -608,10 +700,65 @@ export default function StorePage() {
                 .filter((c) => c.status === 'ACTIVE')
                 .map((c) => ({
                     value: c.code,
-                    label: `${c.code} (${c.room})`,
+                    label: `${c.code} (${c.room} • ${resolveCabinetZoneCount(c.code, c.zoneCount)} Zones)`,
                 })),
         [cabinets],
     )
+
+    const pickDefaultZoneForCabinet = useCallback(
+        (cabinetCode: string): string => {
+            const cab = cabinets.find((c) => c.code === cabinetCode)
+            const emptyZone = cab?.zones?.find((z) => z.storedKg <= 0)
+            return emptyZone?.zoneCode ?? 'Z1'
+        },
+        [cabinets],
+    )
+
+    const putAwayZoneOptions = useMemo(() => {
+        const cab = cabinets.find((c) => c.code === putAwayCabinetCode)
+        const count = resolveCabinetZoneCount(
+            putAwayCabinetCode,
+            cab?.zoneCount,
+        )
+        const codes = buildCabinetZones(putAwayCabinetCode, count)
+        return codes.map((zoneCode) => {
+            const summary = cab?.zones?.find((z) => z.zoneCode === zoneCode)
+            return {
+                zoneCode,
+                storedKg: summary?.storedKg ?? 0,
+                headOfFifoLotNo: summary?.headOfFifoLotNo ?? null,
+            }
+        })
+    }, [cabinets, putAwayCabinetCode])
+
+    const zoneEditZoneOptions = useMemo(() => {
+        const cab = cabinets.find((c) => c.code === zoneEditCabinetCode)
+        const count = resolveCabinetZoneCount(
+            zoneEditCabinetCode,
+            cab?.zoneCount,
+        )
+        const codes = buildCabinetZones(zoneEditCabinetCode, count)
+        return codes.map((zoneCode) => {
+            const summary = cab?.zones?.find((z) => z.zoneCode === zoneCode)
+            return {
+                zoneCode,
+                storedKg: summary?.storedKg ?? 0,
+                headOfFifoLotNo: summary?.headOfFifoLotNo ?? null,
+            }
+        })
+    }, [cabinets, zoneEditCabinetCode])
+
+    const returnZoneOptions = useMemo<SelectOption[]>(() => {
+        const cab = cabinets.find((c) => c.code === returnCabinetCode)
+        const codes = buildCabinetZones(returnCabinetCode, cab?.zoneCount)
+        return [
+            { value: '', label: 'ไม่ระบุ Zone' },
+            ...codes.map((z) => ({
+                value: z,
+                label: `${returnCabinetCode} · ${z}`,
+            })),
+        ]
+    }, [cabinets, returnCabinetCode])
 
     const putAwayLotOptions = useMemo<SelectOption[]>(
         () =>
@@ -640,6 +787,68 @@ export default function StorePage() {
             requisitions.find((r) => r.requisitionNo === issueReqNo) ?? null,
         [requisitions, issueReqNo],
     )
+
+    const issuePickPreview = useMemo(() => {
+        if (!selectedIssueReq) return []
+        const targetKg = Number(issueKg)
+        if (!Number.isFinite(targetKg) || targetKg <= 0) return []
+        const eligibleLots = coldLots
+            .filter(
+                (l) =>
+                    l.rawMaterialSku === selectedIssueReq.rawMaterialSku &&
+                    Number(l.remainingKg) > 0,
+            )
+            .sort(
+                (a, b) =>
+                    new Date(a.receivedAt).getTime() -
+                        new Date(b.receivedAt).getTime() ||
+                    (a.lotNo < b.lotNo ? -1 : a.lotNo > b.lotNo ? 1 : 0),
+            )
+
+        const picks: Array<{
+            lotNo: string
+            location: string
+            takeKg: number
+        }> = []
+        let needed = round3(targetKg)
+        for (const lot of eligibleLots) {
+            if (needed <= 0) break
+            const lotRem = round3(Number(lot.remainingKg))
+            const locs =
+                lot.locations && lot.locations.length > 0
+                    ? lot.locations
+                    : lot.cabinetCodes.map((c) => ({
+                          cabinetCode: c,
+                          zoneCode: null,
+                          kg: lotRem,
+                      }))
+            if (locs.length === 0) {
+                const take = round3(Math.min(needed, lotRem))
+                if (take > 0) {
+                    picks.push({
+                        lotNo: lot.lotNo,
+                        location: 'ยังไม่จัดเก็บ',
+                        takeKg: take,
+                    })
+                    needed = round3(needed - take)
+                }
+                continue
+            }
+            for (const loc of locs) {
+                if (needed <= 0) break
+                const available = round3(Math.min(lotRem, Number(loc.kg)))
+                const take = round3(Math.min(needed, available))
+                if (take <= 0) continue
+                picks.push({
+                    lotNo: lot.lotNo,
+                    location: formatColdLocation(loc.cabinetCode, loc.zoneCode),
+                    takeKg: take,
+                })
+                needed = round3(needed - take)
+            }
+        }
+        return picks
+    }, [coldLots, selectedIssueReq, issueKg])
 
     const issueOverrideLotOptions = useMemo<SelectOption[]>(() => {
         if (!selectedIssueReq) {
@@ -1039,16 +1248,23 @@ export default function StorePage() {
     // Cold Put-Away Handlers
     // ========================================================================
 
-    const openPutAwayDrawer = (lot?: {
-        lotNo: string
-        unstoredKg?: number
-        netKg?: string | number
-        receivedAt?: string
-    }) => {
+    const openPutAwayDrawer = (
+        lot?: {
+            lotNo: string
+            unstoredKg?: number
+            netKg?: string | number
+            receivedAt?: string
+        },
+        preset?: { cabinetCode?: string; zoneCode?: string },
+    ) => {
         const fallbackLot =
             lot ?? coldLots.find((l) => l.unstoredKg > 0) ?? coldLots[0]
+        const nextCab =
+            preset?.cabinetCode ?? activeCabinetOptions[0]?.value ?? 'CS-001'
+        const nextZone = preset?.zoneCode ?? pickDefaultZoneForCabinet(nextCab)
         setPutAwayLotNo(fallbackLot?.lotNo ?? '')
-        setPutAwayCabinetCode(activeCabinetOptions[0]?.value ?? 'CS-001')
+        setPutAwayCabinetCode(nextCab)
+        setPutAwayZoneCode(nextZone)
         setPutAwayAt(toDateTimeLocalValue())
         setPutAwayKg(
             fallbackLot
@@ -1080,6 +1296,7 @@ export default function StorePage() {
                 body: JSON.stringify({
                     lotNo: putAwayLotNo,
                     cabinetCode: putAwayCabinetCode,
+                    zoneCode: putAwayZoneCode || null,
                     at: toIsoStringFromLocal(putAwayAt),
                     kg: kgVal,
                 }),
@@ -1093,7 +1310,7 @@ export default function StorePage() {
             }
             setPutAwayDrawerOpen(false)
             setActionMessage(
-                `Stored ${formatKg(kgVal)} kg of ${putAwayLotNo} in ${putAwayCabinetCode}`,
+                `Stored ${formatKg(kgVal)} kg of ${putAwayLotNo} in ${formatColdLocation(putAwayCabinetCode, putAwayZoneCode)}`,
             )
             notifyPendingWorkUpdated()
             await loadAll()
@@ -1101,6 +1318,58 @@ export default function StorePage() {
             setPutAwayError('Network error while recording cold put-away')
         } finally {
             setPutAwaySubmitting(false)
+        }
+    }
+
+    const openZoneEditDrawer = (lot: ColdLotRow) => {
+        const firstPa = lot.coldPutAways?.[0]
+        if (!firstPa) return
+        setZoneEditLot(lot)
+        setZoneEditPutAwayId(firstPa.id)
+        setZoneEditCabinetCode(firstPa.cabinetCode)
+        setZoneEditZoneCode(
+            normalizeZoneCode(firstPa.zoneCode) ??
+                pickDefaultZoneForCabinet(firstPa.cabinetCode),
+        )
+        setZoneEditError(null)
+    }
+
+    const submitZoneEdit = async () => {
+        if (!zoneEditLot || !zoneEditPutAwayId || !zoneEditCabinetCode) {
+            setZoneEditError('Put-away record and cabinet are required')
+            return
+        }
+        setZoneEditSubmitting(true)
+        setZoneEditError(null)
+        try {
+            const res = await fetch('/api/store/cold-put-aways', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    id: zoneEditPutAwayId,
+                    cabinetCode: zoneEditCabinetCode,
+                    zoneCode: zoneEditZoneCode || null,
+                    reason: `Assign zone ${formatColdLocation(zoneEditCabinetCode, zoneEditZoneCode)} for ${zoneEditLot.lotNo}`,
+                }),
+            })
+            const json = await res.json()
+            if (!res.ok || !json.ok) {
+                setZoneEditError(
+                    extractApiErrorMessage(json, 'Failed to update zone'),
+                )
+                return
+            }
+            const updatedLotNo = zoneEditLot.lotNo
+            setZoneEditLot(null)
+            setActionMessage(
+                `Updated zone for ${updatedLotNo} → ${formatColdLocation(zoneEditCabinetCode, zoneEditZoneCode)}`,
+            )
+            notifyPendingWorkUpdated()
+            await loadAll()
+        } catch {
+            setZoneEditError('Network error while updating zone')
+        } finally {
+            setZoneEditSubmitting(false)
         }
     }
 
@@ -1216,6 +1485,7 @@ export default function StorePage() {
         setReturnCabinetCode(
             firstIssue?.cabinetCode ?? activeCabinetOptions[0]?.value ?? 'CS-001',
         )
+        setReturnZoneCode(normalizeZoneCode(firstIssue?.zoneCode) ?? '')
         setReturnAt(toDateTimeLocalValue())
         setReturnKg('')
         setReturnError(null)
@@ -1242,6 +1512,7 @@ export default function StorePage() {
                     requisitionNo: returnReqNo,
                     lotNo: returnLotNo,
                     cabinetCode: returnCabinetCode,
+                    zoneCode: returnZoneCode || null,
                     at: toIsoStringFromLocal(returnAt),
                     kg: kgVal,
                 }),
@@ -1255,7 +1526,7 @@ export default function StorePage() {
             }
             setReturnDrawerOpen(false)
             setActionMessage(
-                `Returned ${formatKg(kgVal)} kg to ${returnLotNo} (${returnCabinetCode})`,
+                `Returned ${formatKg(kgVal)} kg to ${returnLotNo} (${formatColdLocation(returnCabinetCode, returnZoneCode)})`,
             )
             notifyPendingWorkUpdated()
             await loadAll()
@@ -1315,10 +1586,40 @@ export default function StorePage() {
             },
             {
                 id: 'cabinets',
-                header: 'Cabinet',
-                accessorFn: (row) => row.cabinetCodes.join(' '),
-                cell: ({ row }) =>
-                    row.original.cabinetCodes.length > 0 ? (
+                header: 'Cabinet / Zone',
+                accessorFn: (row) =>
+                    [
+                        ...row.cabinetCodes,
+                        ...(row.zoneLabels ?? []),
+                    ].join(' '),
+                cell: ({ row }) => {
+                    const locs = row.original.locations ?? []
+                    if (locs.length > 0) {
+                        return (
+                            <div className="flex flex-wrap gap-1">
+                                {locs.map((loc, idx) => (
+                                    <Tag
+                                        key={`${loc.cabinetCode}-${loc.zoneCode ?? 'none'}-${idx}`}
+                                        className="inline-flex items-center gap-1 font-mono text-xs tabular-nums"
+                                    >
+                                        <PiSnowflakeDuotone aria-hidden="true" />
+                                        {loc.zoneCode
+                                            ? formatColdLocation(
+                                                  loc.cabinetCode,
+                                                  loc.zoneCode,
+                                              )
+                                            : `${loc.cabinetCode} · ยังไม่ระบุ Zone`}
+                                        {locs.length > 1 && (
+                                            <span className="text-gray-400">
+                                                ({formatKg(loc.kg)} kg)
+                                            </span>
+                                        )}
+                                    </Tag>
+                                ))}
+                            </div>
+                        )
+                    }
+                    return row.original.cabinetCodes.length > 0 ? (
                         <div className="flex flex-wrap gap-1">
                             {row.original.cabinetCodes.map((cab) => (
                                 <Tag
@@ -1332,7 +1633,8 @@ export default function StorePage() {
                         </div>
                     ) : (
                         <StatusPill status="PENDING" code="UNASSIGNED" />
-                    ),
+                    )
+                },
             },
             {
                 id: 'remaining',
@@ -1356,8 +1658,10 @@ export default function StorePage() {
                 header: 'Actions',
                 enableSorting: false,
                 cell: ({ row }) => {
-                    if (!canWrite || row.original.unstoredKg <= 0) {
-                        const isDepleted = Number(row.original.remainingKg) <= 0
+                    const hasPutAways =
+                        (row.original.coldPutAways?.length ?? 0) > 0
+                    const isDepleted = Number(row.original.remainingKg) <= 0
+                    if (!canWrite) {
                         return (
                             <span className="text-xs text-gray-400">
                                 {row.original.unstoredKg <= 0
@@ -1368,13 +1672,36 @@ export default function StorePage() {
                             </span>
                         )
                     }
+                    if (row.original.unstoredKg <= 0 && (!hasPutAways || isDepleted)) {
+                        return (
+                            <span className="text-xs text-gray-400">
+                                {isDepleted ? 'Depleted' : 'Stored'}
+                            </span>
+                        )
+                    }
                     return (
-                        <IconActionButton
-                            icon={<PiSnowflakeDuotone />}
-                            label={`Put away ${row.original.lotNo}`}
-                            tone="primary"
-                            onClick={() => openPutAwayDrawer(row.original)}
-                        />
+                        <div className="flex items-center gap-1.5">
+                            {row.original.unstoredKg > 0 && (
+                                <IconActionButton
+                                    icon={<PiSnowflakeDuotone />}
+                                    label={`Put away ${row.original.lotNo}`}
+                                    tone="primary"
+                                    onClick={() =>
+                                        openPutAwayDrawer(row.original)
+                                    }
+                                />
+                            )}
+                            {hasPutAways && !isDepleted && (
+                                <IconActionButton
+                                    icon={<PiMapPinDuotone />}
+                                    label={`Assign zone ${row.original.lotNo}`}
+                                    tone="neutral"
+                                    onClick={() =>
+                                        openZoneEditDrawer(row.original)
+                                    }
+                                />
+                            )}
+                        </div>
                     )
                 },
             },
@@ -1612,8 +1939,9 @@ export default function StorePage() {
             },
             {
                 id: 'lotCabinet',
-                header: 'RM Lot / Cabinet',
-                accessorFn: (row) => `${row.lotNo} ${row.cabinetCode}`,
+                header: 'RM Lot / Cabinet · Zone',
+                accessorFn: (row) =>
+                    `${row.lotNo} ${row.cabinetCode} ${row.zoneCode ?? ''}`,
                 cell: ({ row }) => (
                     <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums">
                         <span className="font-semibold">
@@ -1621,7 +1949,10 @@ export default function StorePage() {
                         </span>
                         <Tag className="inline-flex items-center gap-1 font-mono text-xs">
                             <PiSnowflakeDuotone aria-hidden="true" />
-                            {row.original.cabinetCode}
+                            {formatColdLocation(
+                                row.original.cabinetCode,
+                                row.original.zoneCode,
+                            )}
                         </Tag>
                     </div>
                 ),
@@ -1681,8 +2012,9 @@ export default function StorePage() {
             },
             {
                 id: 'lotCabinet',
-                header: 'RM Lot / Cabinet',
-                accessorFn: (row) => `${row.lotNo} ${row.cabinetCode}`,
+                header: 'RM Lot / Cabinet · Zone',
+                accessorFn: (row) =>
+                    `${row.lotNo} ${row.cabinetCode} ${row.zoneCode ?? ''}`,
                 cell: ({ row }) => (
                     <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums">
                         <span className="font-semibold">
@@ -1690,7 +2022,10 @@ export default function StorePage() {
                         </span>
                         <Tag className="inline-flex items-center gap-1 font-mono text-xs">
                             <PiSnowflakeDuotone aria-hidden="true" />
-                            {row.original.cabinetCode}
+                            {formatColdLocation(
+                                row.original.cabinetCode,
+                                row.original.zoneCode,
+                            )}
                         </Tag>
                     </div>
                 ),
@@ -1803,7 +2138,7 @@ export default function StorePage() {
                     value={headOfFifoLot?.lotNo ?? '—'}
                     unit={
                         headOfFifoLot
-                            ? `${formatKg(headOfFifoLot.remainingKg)} kg`
+                            ? `${formatKg(headOfFifoLot.remainingKg)} kg${headOfFifoLocationLabel ? ` · ${headOfFifoLocationLabel}` : ''}`
                             : undefined
                     }
                     tone="warning"
@@ -1894,6 +2229,30 @@ export default function StorePage() {
                     {/* Tab 2: Cold Storage CS-001..003 */}
                     <Tabs.TabContent value="cold-storage">
                         <div className="space-y-5">
+                            {headOfFifoLot && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/40 bg-warning-subtle/40 px-4 py-2.5 text-xs dark:bg-warning-subtle/15">
+                                    <div className="flex flex-wrap items-center gap-2 font-mono">
+                                        <StatusPill
+                                            status="FIFO"
+                                            code="NEXT FIFO PICK"
+                                        />
+                                        <span className="font-bold text-gray-900 dark:text-gray-100">
+                                            {headOfFifoLot.lotNo}
+                                        </span>
+                                        <span className="text-gray-600 dark:text-gray-300">
+                                            ({headOfFifoLot.rawMaterialSku}) •{' '}
+                                            {formatKg(headOfFifoLot.remainingKg)}{' '}
+                                            kg
+                                        </span>
+                                        <span className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 font-semibold text-primary shadow-sm dark:bg-gray-800">
+                                            <PiMapPinDuotone aria-hidden="true" />
+                                            {headOfFifoLocationLabel ||
+                                                'ยังไม่ระบุตำแหน่ง'}
+                                        </span>
+                                    </div>
+                                </div>
+                            )}
+
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                                 {cabinets.map((cab) => {
                                     const sharePct = Math.min(
@@ -1911,14 +2270,16 @@ export default function StorePage() {
                                             key={cab.code}
                                             type="button"
                                             aria-pressed={isSelected}
-                                            onClick={() =>
+                                            onClick={() => {
                                                 setSelectedCabinetCode(
                                                     (prev) =>
                                                         prev === cab.code
                                                             ? null
                                                             : cab.code,
                                                 )
-                                            }
+                                                setSelectedZoneCode(null)
+                                                setZoneMapCabinetCode(cab.code)
+                                            }}
                                             className={`w-full cursor-pointer rounded-xl border p-4 text-left transition-all ${
                                                 isSelected
                                                     ? 'border-primary bg-primary-subtle/20 ring-2 ring-primary/25 dark:bg-primary-subtle/10'
@@ -1964,14 +2325,16 @@ export default function StorePage() {
                                                 </div>
                                             </div>
 
-                                            <div className="mt-3 flex items-baseline justify-between font-mono text-xs tabular-nums">
+                                            <div className="mt-3 flex flex-wrap items-baseline justify-between gap-1 font-mono text-xs tabular-nums">
                                                 <span className="text-lg font-bold text-gray-900 dark:text-gray-100">
                                                     {formatKg(cab.storedKg)} kg
                                                 </span>
                                                 <span className="text-gray-500">
                                                     {Number(cab.minTempC)}°C ..{' '}
                                                     {Number(cab.maxTempC)}°C •{' '}
-                                                    {cab.activeLotCount} lots
+                                                    {cab.activeLotCount} lots •{' '}
+                                                    {cab.occupiedZoneCount}/
+                                                    {cab.zoneCount} Zones
                                                 </span>
                                             </div>
 
@@ -1995,7 +2358,7 @@ export default function StorePage() {
                                                 <div className="mt-3 flex items-center gap-1.5">
                                                     <StatusPill
                                                         status="FIFO"
-                                                        code={`FIFO ${cab.headOfFifoLotNo}`}
+                                                        code={`FIFO ${cab.headOfFifoLotNo}${cab.headOfFifoZoneCode ? ` · ${cab.headOfFifoZoneCode}` : ''}`}
                                                     />
                                                 </div>
                                             )}
@@ -2004,34 +2367,66 @@ export default function StorePage() {
                                 })}
                             </div>
 
+                            {activeZoneMapCabinet && (
+                                <ColdZoneMapPanel
+                                    cabinet={activeZoneMapCabinet}
+                                    allCabinets={cabinets}
+                                    cabinetLocked={Boolean(selectedCabinetCode)}
+                                    selectedZoneCode={selectedZoneCode}
+                                    canWrite={canWrite}
+                                    hasUnstoredLots={putAwayLotOptions.length > 0}
+                                    onSwitchCabinet={(nextCab) => {
+                                        setZoneMapCabinetCode(nextCab)
+                                        setSelectedZoneCode(null)
+                                    }}
+                                    onSelectZone={(nextZone) =>
+                                        setSelectedZoneCode(nextZone)
+                                    }
+                                    onQuickPutAway={(cabCode, zoneCode) =>
+                                        openPutAwayDrawer(undefined, {
+                                            cabinetCode: cabCode,
+                                            zoneCode,
+                                        })
+                                    }
+                                />
+                            )}
+
                             <ErpDataTable
                                 data={filteredColdLots}
                                 columns={coldLotColumns}
                                 loading={loading}
-                                searchPlaceholder="Search FIFO lot queue or cabinet..."
+                                searchPlaceholder="Search FIFO lot queue, cabinet, or zone..."
                                 emptyLabel={
                                     loading
                                         ? 'Loading cold storage lots...'
-                                        : selectedCabinetCode
-                                          ? `No RM lots in ${selectedCabinetCode}${showColdHistory ? '' : ' (toggle History for past lots)'}`
+                                        : selectedCabinetCode || selectedZoneCode
+                                          ? `No RM lots in ${selectedCabinetCode ?? activeZoneMapCabinet?.code ?? ''}${selectedZoneCode ? ` · ${selectedZoneCode === 'UNASSIGNED' ? 'ยังไม่ระบุ Zone' : selectedZoneCode}` : ''}${showColdHistory ? '' : ' (toggle History for past lots)'}`
                                           : showColdHistory
                                             ? 'No cold storage lots found'
                                             : 'No active RM lots currently in cold storage'
                                 }
                                 toolbarActions={
                                     <div className="flex flex-wrap items-center gap-2">
-                                        {selectedCabinetCode && (
+                                        {(selectedCabinetCode ||
+                                            selectedZoneCode) && (
                                             <Button
                                                 size="sm"
                                                 variant="plain"
                                                 icon={
                                                     <PiXDuotone aria-hidden="true" />
                                                 }
-                                                onClick={() =>
+                                                onClick={() => {
                                                     setSelectedCabinetCode(null)
-                                                }
+                                                    setSelectedZoneCode(null)
+                                                }}
                                             >
-                                                Filter: {selectedCabinetCode}
+                                                Filter:{' '}
+                                                {selectedCabinetCode ??
+                                                    activeZoneMapCabinet?.code ??
+                                                    ''}
+                                                {selectedZoneCode
+                                                    ? ` · ${selectedZoneCode === 'UNASSIGNED' ? 'ยังไม่ระบุ Zone' : selectedZoneCode}`
+                                                    : ''}
                                             </Button>
                                         )}
                                         <Button
@@ -2509,10 +2904,58 @@ export default function StorePage() {
                                     (o) => o.value === putAwayCabinetCode,
                                 ) ?? null
                             }
-                            onChange={(opt) =>
-                                setPutAwayCabinetCode(opt?.value ?? '')
-                            }
+                            onChange={(opt) => {
+                                const nextCab = opt?.value ?? ''
+                                setPutAwayCabinetCode(nextCab)
+                                if (nextCab) {
+                                    setPutAwayZoneCode(
+                                        pickDefaultZoneForCabinet(nextCab),
+                                    )
+                                }
+                            }}
                         />
+                    </FormItem>
+
+                    <FormItem
+                        label={`Zone (${putAwayCabinetCode}: Z1–Z${putAwayZoneOptions.length})`}
+                    >
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                            {putAwayZoneOptions.map((z) => {
+                                const active = putAwayZoneCode === z.zoneCode
+                                return (
+                                    <button
+                                        key={z.zoneCode}
+                                        type="button"
+                                        aria-pressed={active}
+                                        onClick={() =>
+                                            setPutAwayZoneCode(z.zoneCode)
+                                        }
+                                        className={`cursor-pointer rounded-lg border px-2 py-2 text-center font-mono text-xs tabular-nums transition-all ${
+                                            active
+                                                ? 'border-primary bg-primary text-white shadow-sm'
+                                                : z.headOfFifoLotNo
+                                                  ? 'border-warning/60 bg-warning-subtle/30 text-gray-900 hover:border-warning dark:text-gray-100'
+                                                  : 'border-gray-200 bg-white text-gray-700 hover:border-primary/50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200'
+                                        }`}
+                                    >
+                                        <div className="font-bold">
+                                            {z.zoneCode}
+                                        </div>
+                                        <div
+                                            className={`mt-0.5 text-[10px] ${
+                                                active
+                                                    ? 'text-white/90'
+                                                    : 'text-gray-500'
+                                            }`}
+                                        >
+                                            {z.storedKg > 0
+                                                ? `${formatKg(z.storedKg)} kg`
+                                                : 'ว่าง'}
+                                        </div>
+                                    </button>
+                                )
+                            })}
+                        </div>
                     </FormItem>
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -2609,6 +3052,33 @@ export default function StorePage() {
                             }
                         />
                     </FormItem>
+
+                    {issuePickPreview.length > 0 && (
+                        <div className="rounded-lg border border-primary/25 bg-primary-subtle/20 p-3">
+                            <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-primary">
+                                <PiMapPinDuotone aria-hidden="true" />
+                                ตำแหน่งหยิบตาม FIFO (Pick Preview)
+                            </div>
+                            <ul className="space-y-1 font-mono text-xs tabular-nums">
+                                {issuePickPreview.map((pick, idx) => (
+                                    <li
+                                        key={`${pick.lotNo}-${pick.location}-${idx}`}
+                                        className="flex items-center justify-between gap-2"
+                                    >
+                                        <span className="text-gray-800 dark:text-gray-100">
+                                            R{idx + 1}: <strong>{pick.lotNo}</strong>{' '}
+                                            <span className="text-primary">
+                                                ({pick.location})
+                                            </span>
+                                        </span>
+                                        <span className="font-semibold">
+                                            {formatKg(pick.takeKg)} kg
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
                 </Form>
             </CrudSlideDrawer>
 
@@ -2664,8 +3134,24 @@ export default function StorePage() {
                                     (o) => o.value === returnCabinetCode,
                                 ) ?? null
                             }
+                            onChange={(opt) => {
+                                const nextCab = opt?.value ?? ''
+                                setReturnCabinetCode(nextCab)
+                                setReturnZoneCode('')
+                            }}
+                        />
+                    </FormItem>
+
+                    <FormItem label="Return Zone">
+                        <Select
+                            options={returnZoneOptions}
+                            value={
+                                returnZoneOptions.find(
+                                    (o) => o.value === returnZoneCode,
+                                ) ?? returnZoneOptions[0]
+                            }
                             onChange={(opt) =>
-                                setReturnCabinetCode(opt?.value ?? '')
+                                setReturnZoneCode(opt?.value ?? '')
                             }
                         />
                     </FormItem>
@@ -2687,6 +3173,134 @@ export default function StorePage() {
                             />
                         </FormItem>
                     </div>
+                </Form>
+            </CrudSlideDrawer>
+
+            {/* Drawer 5: Assign / Move Cold Storage Zone */}
+            <CrudSlideDrawer
+                open={Boolean(zoneEditLot)}
+                title={
+                    zoneEditLot
+                        ? `Assign / Move Zone · ${zoneEditLot.lotNo}`
+                        : 'Assign / Move Zone'
+                }
+                icon={<PiMapPinDuotone />}
+                onClose={() => setZoneEditLot(null)}
+                onSubmit={() => void submitZoneEdit()}
+                submitting={zoneEditSubmitting}
+                submitLabel="Save Zone"
+            >
+                <Form className="space-y-4">
+                    {zoneEditError && (
+                        <Alert showIcon type="danger">
+                            {zoneEditError}
+                        </Alert>
+                    )}
+
+                    {zoneEditLot && zoneEditLot.coldPutAways.length > 1 && (
+                        <FormItem label="Put-Away Record">
+                            <Select
+                                options={zoneEditLot.coldPutAways.map((pa) => ({
+                                    value: String(pa.id),
+                                    label: `${formatColdLocation(pa.cabinetCode, pa.zoneCode)} • ${formatKg(pa.kg)} kg`,
+                                }))}
+                                value={
+                                    zoneEditPutAwayId
+                                        ? {
+                                              value: String(zoneEditPutAwayId),
+                                              label: (() => {
+                                                  const found =
+                                                      zoneEditLot.coldPutAways.find(
+                                                          (p) =>
+                                                              p.id ===
+                                                              zoneEditPutAwayId,
+                                                      )
+                                                  return found
+                                                      ? `${formatColdLocation(found.cabinetCode, found.zoneCode)} • ${formatKg(found.kg)} kg`
+                                                      : ''
+                                              })(),
+                                          }
+                                        : null
+                                }
+                                onChange={(opt) => {
+                                    const nextId = Number(opt?.value)
+                                    const found = zoneEditLot.coldPutAways.find(
+                                        (p) => p.id === nextId,
+                                    )
+                                    if (found) {
+                                        setZoneEditPutAwayId(found.id)
+                                        setZoneEditCabinetCode(found.cabinetCode)
+                                        setZoneEditZoneCode(
+                                            normalizeZoneCode(found.zoneCode) ??
+                                                pickDefaultZoneForCabinet(
+                                                    found.cabinetCode,
+                                                ),
+                                        )
+                                    }
+                                }}
+                            />
+                        </FormItem>
+                    )}
+
+                    <FormItem label="Cold Cabinet">
+                        <Select
+                            options={activeCabinetOptions}
+                            value={
+                                activeCabinetOptions.find(
+                                    (o) => o.value === zoneEditCabinetCode,
+                                ) ?? null
+                            }
+                            onChange={(opt) => {
+                                const nextCab = opt?.value ?? ''
+                                setZoneEditCabinetCode(nextCab)
+                                if (nextCab) {
+                                    setZoneEditZoneCode(
+                                        pickDefaultZoneForCabinet(nextCab),
+                                    )
+                                }
+                            }}
+                        />
+                    </FormItem>
+
+                    <FormItem
+                        label={`Zone (${zoneEditCabinetCode}: Z1–Z${zoneEditZoneOptions.length})`}
+                    >
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                            {zoneEditZoneOptions.map((z) => {
+                                const active = zoneEditZoneCode === z.zoneCode
+                                return (
+                                    <button
+                                        key={z.zoneCode}
+                                        type="button"
+                                        aria-pressed={active}
+                                        onClick={() =>
+                                            setZoneEditZoneCode(z.zoneCode)
+                                        }
+                                        className={`cursor-pointer rounded-lg border px-2 py-2 text-center font-mono text-xs tabular-nums transition-all ${
+                                            active
+                                                ? 'border-primary bg-primary text-white shadow-sm'
+                                                : 'border-gray-200 bg-white text-gray-700 hover:border-primary/50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200'
+                                        }`}
+                                    >
+                                        <div className="font-bold">
+                                            {z.zoneCode}
+                                        </div>
+                                        <div
+                                            className={`mt-0.5 text-[10px] ${
+                                                active
+                                                    ? 'text-white/90'
+                                                    : 'text-gray-500'
+                                            }`}
+                                        >
+                                            {z.storedKg > 0
+                                                ? `${formatKg(z.storedKg)} kg`
+                                                : 'ว่าง'}
+                                        </div>
+                                    </button>
+                                )
+                            })}
+                        </div>
+                    </FormItem>
                 </Form>
             </CrudSlideDrawer>
 

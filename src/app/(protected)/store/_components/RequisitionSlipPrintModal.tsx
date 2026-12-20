@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Select from '@/components/ui/Select'
 import { FormalA4DocumentSheet } from '@/components/erp'
+import { formatColdLocation } from '@/lib/domain/cold-zones'
 import {
     formatDateIsoDisplay,
     formatDateSlashDisplay,
@@ -18,6 +19,7 @@ export interface PrintableRequisitionIssue {
     issuedAt: string
     lotNo: string
     cabinetCode: string
+    zoneCode?: string | null
     kg: string | number
     receiving?: {
         lotNo: string
@@ -37,6 +39,7 @@ export interface PrintableRequisitionReturn {
     at: string
     lotNo: string
     cabinetCode: string
+    zoneCode?: string | null
     kg: string | number
     cabinet?: {
         code: string
@@ -282,7 +285,7 @@ export function RequisitionSlipPrintModal({
                                         อ้างอิง RCV
                                     </th>
                                     <th className="border border-black px-2.5 py-1.5 text-left font-normal">
-                                        ตู้ / ห้องเย็น
+                                        ตู้ / Zone (ห้องเย็น)
                                     </th>
                                     <th className="border border-black px-2.5 py-1.5 text-center font-normal">
                                         วันที่จ่าย
@@ -316,7 +319,10 @@ export function RequisitionSlipPrintModal({
                                                     '—'}
                                             </td>
                                             <td className="border border-black px-2.5 py-1.5">
-                                                {issue.cabinetCode}
+                                                {formatColdLocation(
+                                                    issue.cabinetCode,
+                                                    issue.zoneCode,
+                                                )}
                                                 {issue.cabinet?.name
                                                     ? ` · ${issue.cabinet.name}`
                                                     : ''}
@@ -373,7 +379,7 @@ export function RequisitionSlipPrintModal({
                                             RM Lot No.
                                         </th>
                                         <th className="border border-black px-2.5 py-1.5 text-left font-normal">
-                                            ตู้ / ห้องเย็นที่คืนเข้า
+                                            ตู้ / Zone ที่คืนเข้า
                                         </th>
                                         <th className="border border-black px-2.5 py-1.5 text-center font-normal">
                                             วันที่คืน
@@ -393,7 +399,10 @@ export function RequisitionSlipPrintModal({
                                                 {ret.lotNo}
                                             </td>
                                             <td className="border border-black px-2.5 py-1.5">
-                                                {ret.cabinetCode}
+                                                {formatColdLocation(
+                                                    ret.cabinetCode,
+                                                    ret.zoneCode,
+                                                )}
                                                 {ret.cabinet?.name
                                                     ? ` · ${ret.cabinet.name}`
                                                     : ''}

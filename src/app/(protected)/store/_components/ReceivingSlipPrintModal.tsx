@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Select from '@/components/ui/Select'
 import { FormalA4DocumentSheet } from '@/components/erp'
+import { formatColdLocation } from '@/lib/domain/cold-zones'
 import {
     formatDateIsoDisplay,
     formatDateSlashDisplay,
@@ -197,7 +198,7 @@ export function ReceivingSlipPrintModal({
                                             ? lot.coldPutAways
                                                   .map(
                                                       (pa) =>
-                                                          `${pa.cabinetCode} (${formatKg(pa.kg)} kg)`,
+                                                          `${formatColdLocation(pa.cabinetCode, pa.zoneCode)} (${formatKg(pa.kg)} kg)`,
                                                   )
                                                   .join(', ')
                                             : 'รอจัดเก็บ'
@@ -301,7 +302,10 @@ export function ReceivingSlipPrintModal({
                                                 {pa.lotNo}
                                             </td>
                                             <td className="border border-black px-2.5 py-1.5">
-                                                {pa.cabinetCode}
+                                                {formatColdLocation(
+                                                    pa.cabinetCode,
+                                                    pa.zoneCode,
+                                                )}
                                                 {pa.cabinet?.name
                                                     ? ` · ${pa.cabinet.name}`
                                                     : ''}

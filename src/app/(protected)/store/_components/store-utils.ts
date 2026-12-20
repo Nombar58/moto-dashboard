@@ -1,3 +1,5 @@
+import { formatColdLocation } from '@/lib/domain/cold-zones'
+
 export type StoreTabKey =
     | 'receiving'
     | 'cold-storage'
@@ -26,6 +28,7 @@ export interface ColdPutAwayRow {
     at: string
     lotNo: string
     cabinetCode: string
+    zoneCode?: string | null
     kg: string | number
     cabinet?: {
         code: string
@@ -83,6 +86,7 @@ export interface RcvGroupRow {
     rawMaterialSkus: string[]
     suppliersSummary: RcvSupplierSummary[]
     cabinetCodes: string[]
+    coldLocations?: string[]
     notes: string[]
 }
 
@@ -353,6 +357,7 @@ export function groupReceivingsByRcv(receivings: ReceivingRow[]): RcvGroupRow[] 
 
         const skuSet = new Set<string>()
         const cabinetSet = new Set<string>()
+        const locationSet = new Set<string>()
         const noteSet = new Set<string>()
         const supplierMap = new Map<string, RcvSupplierSummary>()
 
@@ -386,7 +391,12 @@ export function groupReceivingsByRcv(receivings: ReceivingRow[]): RcvGroupRow[] 
 
             if (lot.rawMaterialSku) skuSet.add(lot.rawMaterialSku)
             for (const pa of lot.coldPutAways) {
-                if (pa.cabinetCode) cabinetSet.add(pa.cabinetCode)
+                if (pa.cabinetCode) {
+                    cabinetSet.add(pa.cabinetCode)
+                    locationSet.add(
+                        formatColdLocation(pa.cabinetCode, pa.zoneCode),
+                    )
+                }
             }
             if (lot.note?.trim()) {
                 noteSet.add(lot.note.trim())
@@ -434,6 +444,7 @@ export function groupReceivingsByRcv(receivings: ReceivingRow[]): RcvGroupRow[] 
             rawMaterialSkus: Array.from(skuSet),
             suppliersSummary: Array.from(supplierMap.values()),
             cabinetCodes: Array.from(cabinetSet),
+            coldLocations: Array.from(locationSet),
             notes: Array.from(noteSet),
         })
     }

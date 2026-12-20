@@ -21,6 +21,7 @@ import Table from '@/components/ui/Table'
 import Tag from '@/components/ui/Tag'
 import { IconActionButton, StatusPill } from '@/components/erp'
 import useIsMobileViewport from '@/utils/hooks/useIsMobileViewport'
+import { formatColdLocation } from '@/lib/domain/cold-zones'
 import {
     formatDateIsoDisplay,
     formatKg,
@@ -62,7 +63,11 @@ function computeRmLotMetrics(
     )
     const unstored = Math.max(0, round3(Number(rec.netKg) - putAwayKg))
     const cabCodes = Array.from(
-        new Set(rec.coldPutAways.map((pa) => pa.cabinetCode)),
+        new Set(
+            rec.coldPutAways.map((pa) =>
+                formatColdLocation(pa.cabinetCode, pa.zoneCode),
+            ),
+        ),
     )
     return { isHead, remaining, putAwayKg, unstored, cabCodes }
 }
@@ -685,7 +690,13 @@ export function RmReceivingTab({
                                                         code="DEPLETED"
                                                     />
                                                 )}
-                                                {group.cabinetCodes.map(
+                                                {(
+                                                    group.coldLocations &&
+                                                    group.coldLocations.length >
+                                                        0
+                                                        ? group.coldLocations
+                                                        : group.cabinetCodes
+                                                ).map(
                                                     (code) => (
                                                         <Tag
                                                             key={code}

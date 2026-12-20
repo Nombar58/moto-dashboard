@@ -15,8 +15,18 @@ import {
     DomainError,
     round3,
 } from '@/lib/domain/fifo'
+import {
+    buildCabinetZones,
+    formatColdLocation,
+    isValidZoneForCabinet,
+    normalizeZoneCode,
+    resolveCabinetZoneCount,
+} from '@/lib/domain/cold-zones'
 import { RECEIVING_INCLUDE } from '@/lib/domain/store-rm'
-import { CreateColdPutAwaySchema } from '@/lib/validators/store'
+import {
+    CreateColdPutAwaySchema,
+    UpdateColdPutAwayZoneSchema,
+} from '@/lib/validators/store'
 
 interface LockedReceivingPutAwayRow {
     lot_no: string
@@ -69,10 +79,10 @@ export async function GET(req: Request) {
                 },
             }),
             prisma.requisitionIssue.findMany({
-                select: { lotNo: true, cabinetCode: true, kg: true },
+                select: { lotNo: true, cabinetCode: true, zoneCode: true, kg: true },
             }),
             prisma.requisitionReturn.findMany({
-                select: { lotNo: true, cabinetCode: true, kg: true },
+                select: { lotNo: true, cabinetCode: true, zoneCode: true, kg: true },
             }),
             prisma.rawMaterial.findMany({
                 where: { status: 'ACTIVE' },
@@ -93,77 +103,185 @@ export async function GET(req: Request) {
             }
         }
 
-        const lotCabinetBalances = new Map<string, Map<string, number>>()
-        const addLotCabinetDelta = (
+        // Reconcile balances at (lotNo, cabinetCode, zoneCode) slot granularity in FIFO put-away order
+        interface SlotBalance {
+            cabinetCode: string
+            zoneCode: string | null
+            balanceKg: number
+        }
+        const lotSlots = new Map<string, SlotBalance[]>()
+        const ensureLotSlot = (
             lotNo: string,
-            cab: string,
-            delta: number,
-        ) => {
-            let map = lotCabinetBalances.get(lotNo)
-            if (!map) {
-                map = new Map<string, number>()
-                lotCabinetBalances.set(lotNo, map)
+            cabinetCode: string,
+            zoneCode: string | null,
+        ): SlotBalance => {
+            let list = lotSlots.get(lotNo)
+            if (!list) {
+                list = []
+                lotSlots.set(lotNo, list)
             }
-            map.set(cab, round3((map.get(cab) ?? 0) + delta))
+            const normalizedZone = normalizeZoneCode(zoneCode)
+            let existing = list.find(
+                (s) =>
+                    s.cabinetCode === cabinetCode &&
+                    s.zoneCode === normalizedZone,
+            )
+            if (!existing) {
+                existing = {
+                    cabinetCode,
+                    zoneCode: normalizedZone,
+                    balanceKg: 0,
+                }
+                list.push(existing)
+            }
+            return existing
         }
 
-        for (const pa of putAways) {
-            addLotCabinetDelta(pa.lotNo, pa.cabinetCode, Number(pa.kg))
-        }
-        for (const issue of issues) {
-            addLotCabinetDelta(issue.lotNo, issue.cabinetCode, -Number(issue.kg))
+        const putAwaysFifo = [...putAways].sort(
+            (a, b) =>
+                new Date(a.at).getTime() - new Date(b.at).getTime() ||
+                a.id - b.id,
+        )
+        for (const pa of putAwaysFifo) {
+            const slot = ensureLotSlot(
+                pa.lotNo,
+                pa.cabinetCode,
+                pa.zoneCode ?? null,
+            )
+            slot.balanceKg = round3(slot.balanceKg + Number(pa.kg))
         }
         for (const ret of returns) {
-            addLotCabinetDelta(ret.lotNo, ret.cabinetCode, Number(ret.kg))
+            const slot = ensureLotSlot(
+                ret.lotNo,
+                ret.cabinetCode,
+                ret.zoneCode ?? null,
+            )
+            slot.balanceKg = round3(slot.balanceKg + Number(ret.kg))
+        }
+        for (const issue of issues) {
+            const list = lotSlots.get(issue.lotNo)
+            if (!list || list.length === 0) continue
+            const issZone = normalizeZoneCode(issue.zoneCode ?? null)
+            let remToDeduct = round3(Number(issue.kg))
+
+            const exact = list.find(
+                (s) =>
+                    s.cabinetCode === issue.cabinetCode &&
+                    s.zoneCode === issZone &&
+                    s.balanceKg > 0,
+            )
+            if (exact && remToDeduct > 0) {
+                const take = round3(Math.min(exact.balanceKg, remToDeduct))
+                exact.balanceKg = round3(exact.balanceKg - take)
+                remToDeduct = round3(remToDeduct - take)
+            }
+            if (remToDeduct > 0) {
+                for (const slot of list) {
+                    if (remToDeduct <= 0) break
+                    if (slot.cabinetCode !== issue.cabinetCode || slot.balanceKg <= 0) {
+                        continue
+                    }
+                    const take = round3(Math.min(slot.balanceKg, remToDeduct))
+                    slot.balanceKg = round3(slot.balanceKg - take)
+                    remToDeduct = round3(remToDeduct - take)
+                }
+            }
+            if (remToDeduct > 0) {
+                for (const slot of list) {
+                    if (remToDeduct <= 0) break
+                    if (slot.balanceKg <= 0) continue
+                    const take = round3(Math.min(slot.balanceKg, remToDeduct))
+                    slot.balanceKg = round3(slot.balanceKg - take)
+                    remToDeduct = round3(remToDeduct - take)
+                }
+            }
         }
 
         const receivingByLot = new Map(receivings.map((rec) => [rec.lotNo, rec]))
-        const reconciledLotCabinets = new Map<string, Map<string, number>>()
+        const reconciledLotSlots = new Map<
+            string,
+            Array<{ cabinetCode: string; zoneCode: string | null; kg: number }>
+        >()
         const cabinetStored = new Map<string, number>()
         const cabinetLotSets = new Map<string, Set<string>>()
         const cabinetHeadLot = new Map<string, string | null>()
+        const cabinetHeadZone = new Map<string, string | null>()
+        const cabinetUnassignedKg = new Map<string, number>()
+        const cabinetZoneLots = new Map<
+            string,
+            Map<
+                string,
+                Array<{
+                    lotNo: string
+                    rawMaterialSku: string
+                    rawMaterialName: string
+                    receivedAt: string
+                    kg: number
+                    isHeadOfFifo: boolean
+                }>
+            >
+        >()
 
-        for (const [lotNo, cabMap] of lotCabinetBalances.entries()) {
+        for (const [lotNo, slotList] of lotSlots.entries()) {
             const rec = receivingByLot.get(lotNo)
             if (!rec) continue
 
             const remainingKg = round3(Number(rec.remainingKg))
             if (remainingKg <= 0) continue
 
-            const positiveEntries = Array.from(cabMap.entries()).filter(
-                ([, kg]) => kg > 0,
-            )
+            const positiveEntries = slotList.filter((s) => s.balanceKg > 0)
             if (positiveEntries.length === 0) continue
 
             const positiveTotal = round3(
-                positiveEntries.reduce((sum, [, kg]) => sum + kg, 0),
+                positiveEntries.reduce((sum, s) => sum + s.balanceKg, 0),
             )
 
-            let reconciledEntries: Array<[string, number]>
+            let reconciledEntries: Array<{
+                cabinetCode: string
+                zoneCode: string | null
+                kg: number
+            }>
             if (positiveTotal <= remainingKg) {
-                reconciledEntries = positiveEntries
+                reconciledEntries = positiveEntries.map((s) => ({
+                    cabinetCode: s.cabinetCode,
+                    zoneCode: s.zoneCode,
+                    kg: s.balanceKg,
+                }))
             } else {
                 let allocated = 0
-                reconciledEntries = positiveEntries.map(([cab, kg], idx) => {
+                reconciledEntries = positiveEntries.map((s, idx) => {
                     if (idx === positiveEntries.length - 1) {
-                        return [
-                            cab,
-                            Math.max(0, round3(remainingKg - allocated)),
-                        ]
+                        return {
+                            cabinetCode: s.cabinetCode,
+                            zoneCode: s.zoneCode,
+                            kg: Math.max(0, round3(remainingKg - allocated)),
+                        }
                     }
-                    const scaled = round3((kg / positiveTotal) * remainingKg)
+                    const scaled = round3((s.balanceKg / positiveTotal) * remainingKg)
                     allocated = round3(allocated + scaled)
-                    return [cab, scaled]
+                    return {
+                        cabinetCode: s.cabinetCode,
+                        zoneCode: s.zoneCode,
+                        kg: scaled,
+                    }
                 })
             }
 
-            const recCabMap = new Map<string, number>()
-            for (const [cab, kg] of reconciledEntries) {
-                if (kg <= 0) continue
-                recCabMap.set(cab, kg)
+            const validEntries = reconciledEntries.filter((e) => e.kg > 0)
+            if (validEntries.length === 0) continue
+
+            reconciledLotSlots.set(lotNo, validEntries)
+            const isHead = headBySku.get(rec.rawMaterialSku) === lotNo
+            const recReceivedAt =
+                rec.receivedAt instanceof Date
+                    ? rec.receivedAt.toISOString()
+                    : String(rec.receivedAt)
+
+            for (const entry of validEntries) {
+                const cab = entry.cabinetCode
                 cabinetStored.set(
                     cab,
-                    round3((cabinetStored.get(cab) ?? 0) + kg),
+                    round3((cabinetStored.get(cab) ?? 0) + entry.kg),
                 )
                 let set = cabinetLotSets.get(cab)
                 if (!set) {
@@ -171,9 +289,32 @@ export async function GET(req: Request) {
                     cabinetLotSets.set(cab, set)
                 }
                 set.add(lotNo)
-            }
-            if (recCabMap.size > 0) {
-                reconciledLotCabinets.set(lotNo, recCabMap)
+
+                if (entry.zoneCode) {
+                    let zoneMap = cabinetZoneLots.get(cab)
+                    if (!zoneMap) {
+                        zoneMap = new Map()
+                        cabinetZoneLots.set(cab, zoneMap)
+                    }
+                    let zLots = zoneMap.get(entry.zoneCode)
+                    if (!zLots) {
+                        zLots = []
+                        zoneMap.set(entry.zoneCode, zLots)
+                    }
+                    zLots.push({
+                        lotNo,
+                        rawMaterialSku: rec.rawMaterialSku,
+                        rawMaterialName: rec.rawMaterial?.name ?? rec.rawMaterialSku,
+                        receivedAt: recReceivedAt,
+                        kg: entry.kg,
+                        isHeadOfFifo: isHead,
+                    })
+                } else {
+                    cabinetUnassignedKg.set(
+                        cab,
+                        round3((cabinetUnassignedKg.get(cab) ?? 0) + entry.kg),
+                    )
+                }
             }
         }
 
@@ -185,24 +326,52 @@ export async function GET(req: Request) {
             const unstoredKg = Math.max(0, round3(netKg - putAwayTotalKg))
             const isHeadOfFifo = headBySku.get(rec.rawMaterialSku) === rec.lotNo
 
-            const cabBalances = reconciledLotCabinets.get(rec.lotNo)
-            const activeCabinetCodes = cabBalances
-                ? Array.from(cabBalances.entries())
-                      .filter(([, kg]) => kg > 0)
-                      .map(([cab]) => cab)
-                : []
-            const historicalCabinetCodes = rec.coldPutAways.map(
-                (pa) => pa.cabinetCode,
+            const activeSlots = reconciledLotSlots.get(rec.lotNo) ?? []
+            const historicalSlotMap = new Map<
+                string,
+                { cabinetCode: string; zoneCode: string | null; kg: number }
+            >()
+            for (const pa of rec.coldPutAways) {
+                const paZone = normalizeZoneCode(pa.zoneCode ?? null)
+                const key = `${pa.cabinetCode}::${paZone ?? ''}`
+                const prev = historicalSlotMap.get(key)
+                if (prev) {
+                    prev.kg = round3(prev.kg + Number(pa.kg))
+                } else {
+                    historicalSlotMap.set(key, {
+                        cabinetCode: pa.cabinetCode,
+                        zoneCode: paZone,
+                        kg: round3(Number(pa.kg)),
+                    })
+                }
+            }
+            const locations =
+                activeSlots.length > 0
+                    ? activeSlots
+                    : Array.from(historicalSlotMap.values())
+
+            const cabinetCodes = Array.from(
+                new Set(locations.map((loc) => loc.cabinetCode)),
             )
-            const cabinetCodes =
-                activeCabinetCodes.length > 0
-                    ? activeCabinetCodes
-                    : historicalCabinetCodes
+            const zoneLabels = Array.from(
+                new Set(
+                    locations.map((loc) =>
+                        formatColdLocation(loc.cabinetCode, loc.zoneCode),
+                    ),
+                ),
+            )
 
             if (isHeadOfFifo) {
-                for (const cab of cabinetCodes) {
-                    if (!cabinetHeadLot.has(cab)) {
-                        cabinetHeadLot.set(cab, rec.lotNo)
+                for (const loc of locations) {
+                    if (!cabinetHeadLot.has(loc.cabinetCode)) {
+                        cabinetHeadLot.set(loc.cabinetCode, rec.lotNo)
+                        cabinetHeadZone.set(loc.cabinetCode, loc.zoneCode)
+                    } else if (
+                        cabinetHeadLot.get(loc.cabinetCode) === rec.lotNo &&
+                        !cabinetHeadZone.get(loc.cabinetCode) &&
+                        loc.zoneCode
+                    ) {
+                        cabinetHeadZone.set(loc.cabinetCode, loc.zoneCode)
                     }
                 }
             }
@@ -211,17 +380,51 @@ export async function GET(req: Request) {
                 ...rec,
                 putAwayTotalKg,
                 unstoredKg,
-                cabinetCodes: Array.from(new Set(cabinetCodes)),
+                cabinetCodes,
+                locations,
+                zoneLabels,
                 isHeadOfFifo,
             }
         })
 
-        const cabinetSummaries = cabinets.map((cab) => ({
-            ...cab,
-            storedKg: cabinetStored.get(cab.code) ?? 0,
-            activeLotCount: cabinetLotSets.get(cab.code)?.size ?? 0,
-            headOfFifoLotNo: cabinetHeadLot.get(cab.code) ?? null,
-        }))
+        const cabinetSummaries = cabinets.map((cab) => {
+            const zoneCount = resolveCabinetZoneCount(cab.code, cab.zoneCount)
+            const zoneCodes = buildCabinetZones(cab.code, zoneCount)
+            const zoneMap = cabinetZoneLots.get(cab.code)
+            const zones = zoneCodes.map((zoneCode) => {
+                const zLots = zoneMap?.get(zoneCode) ?? []
+                const sortedLots = [...zLots].sort(
+                    (a, b) =>
+                        new Date(a.receivedAt).getTime() -
+                            new Date(b.receivedAt).getTime() ||
+                        (a.lotNo < b.lotNo ? -1 : a.lotNo > b.lotNo ? 1 : 0),
+                )
+                const storedKg = round3(
+                    sortedLots.reduce((sum, l) => sum + l.kg, 0),
+                )
+                const headLot = sortedLots.find((l) => l.isHeadOfFifo)
+                return {
+                    zoneCode,
+                    storedKg,
+                    activeLotCount: sortedLots.length,
+                    headOfFifoLotNo: headLot?.lotNo ?? null,
+                    lots: sortedLots,
+                }
+            })
+            const occupiedZoneCount = zones.filter((z) => z.storedKg > 0).length
+
+            return {
+                ...cab,
+                zoneCount,
+                occupiedZoneCount,
+                unassignedZoneKg: cabinetUnassignedKg.get(cab.code) ?? 0,
+                storedKg: cabinetStored.get(cab.code) ?? 0,
+                activeLotCount: cabinetLotSets.get(cab.code)?.size ?? 0,
+                headOfFifoLotNo: cabinetHeadLot.get(cab.code) ?? null,
+                headOfFifoZoneCode: cabinetHeadZone.get(cab.code) ?? null,
+                zones,
+            }
+        })
 
         return apiOk({
             cabinets: cabinetSummaries,
@@ -275,6 +478,22 @@ export async function POST(req: Request) {
                 )
             }
 
+            const zoneCount = resolveCabinetZoneCount(
+                cabinet.code,
+                cabinet.zoneCount,
+            )
+            const normalizedZone = normalizeZoneCode(parsed.zoneCode)
+            if (
+                normalizedZone &&
+                !isValidZoneForCabinet(cabinet.code, normalizedZone, zoneCount)
+            ) {
+                throw new BadRequestError(
+                    `Invalid zone ${normalizedZone} for ${cabinet.code} (valid: Z1–Z${zoneCount})`,
+                    'INVALID_ZONE',
+                    { cabinetCode: cabinet.code, zoneCode: normalizedZone, zoneCount },
+                )
+            }
+
             const receivedAt =
                 locked[0].received_at instanceof Date
                     ? locked[0].received_at
@@ -317,6 +536,7 @@ export async function POST(req: Request) {
                     at: parsed.at,
                     lotNo: parsed.lotNo,
                     cabinetCode: parsed.cabinetCode,
+                    zoneCode: normalizedZone,
                     kg: putAwayKg,
                 },
                 include: {
@@ -339,6 +559,99 @@ export async function POST(req: Request) {
         })
 
         return apiOk(created, undefined, 201)
+    } catch (err) {
+        return handleApiError(err)
+    }
+}
+
+export async function PATCH(req: Request) {
+    try {
+        const session = await requireActiveSession(req)
+        requirePermission(session, 'store', 'write')
+
+        const raw = await parseJsonBody(req)
+        const parsed = UpdateColdPutAwayZoneSchema.parse(raw)
+        const ip = getClientIp(req)
+
+        const updated = await prisma.$transaction(async (tx) => {
+            const existing = await tx.coldPutAway.findUnique({
+                where: { id: parsed.id },
+            })
+            if (!existing) {
+                throw new NotFoundError(
+                    `Cold put-away #${parsed.id} not found`,
+                )
+            }
+
+            const targetCabinetCode =
+                parsed.cabinetCode ?? existing.cabinetCode
+            const cabinet = await tx.coldCabinet.findUnique({
+                where: { code: targetCabinetCode },
+            })
+            if (!cabinet) {
+                throw new NotFoundError(
+                    `Cold cabinet ${targetCabinetCode} not found`,
+                )
+            }
+            if (cabinet.status !== 'ACTIVE') {
+                throw new BadRequestError(
+                    `Cold cabinet ${targetCabinetCode} is ${cabinet.status} and cannot accept zone updates`,
+                    'CABINET_INACTIVE',
+                    { cabinetCode: targetCabinetCode, status: cabinet.status },
+                )
+            }
+
+            const zoneCount = resolveCabinetZoneCount(
+                cabinet.code,
+                cabinet.zoneCount,
+            )
+            const normalizedZone =
+                parsed.zoneCode === undefined
+                    ? existing.zoneCode
+                    : normalizeZoneCode(parsed.zoneCode)
+            if (
+                normalizedZone &&
+                !isValidZoneForCabinet(cabinet.code, normalizedZone, zoneCount)
+            ) {
+                throw new BadRequestError(
+                    `Invalid zone ${normalizedZone} for ${cabinet.code} (valid: Z1–Z${zoneCount})`,
+                    'INVALID_ZONE',
+                    {
+                        cabinetCode: cabinet.code,
+                        zoneCode: normalizedZone,
+                        zoneCount,
+                    },
+                )
+            }
+
+            const saved = await tx.coldPutAway.update({
+                where: { id: parsed.id },
+                data: {
+                    cabinetCode: targetCabinetCode,
+                    zoneCode: normalizedZone,
+                },
+                include: {
+                    cabinet: {
+                        select: { code: true, name: true, room: true },
+                    },
+                },
+            })
+
+            await writeAuditLog(tx, {
+                userId: session.userId,
+                action: AuditAction.UPDATE,
+                entityType: 'ColdPutAway',
+                entityId: String(saved.id),
+                before: existing,
+                after: saved,
+                reason: parsed.reason,
+                ipAddress: ip,
+            })
+
+            return saved
+        })
+
+        return apiOk(updated)
     } catch (err) {
         return handleApiError(err)
     }

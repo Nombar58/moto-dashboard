@@ -115,7 +115,17 @@ export const CreateColdPutAwaySchema = z
             .trim()
             .min(1, 'Cold cabinet code is required')
             .max(32),
+        zoneCode: optionalNullableString(16),
         kg: z.coerce.number().positive('Put-away kg must be greater than 0'),
+    })
+    .strict()
+
+export const UpdateColdPutAwayZoneSchema = z
+    .object({
+        id: z.coerce.number().int().min(1),
+        cabinetCode: z.string().trim().min(1).max(32).optional(),
+        zoneCode: optionalNullableString(16),
+        reason: z.string().trim().min(1).max(500).optional(),
     })
     .strict()
 
@@ -185,6 +195,7 @@ export const CreateRequisitionReturnSchema = z
             .trim()
             .min(1, 'Cold cabinet code is required')
             .max(32),
+        zoneCode: optionalNullableString(16),
         kg: z.coerce.number().positive('Return kg must be greater than 0'),
     })
     .strict()
