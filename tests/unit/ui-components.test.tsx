@@ -170,6 +170,27 @@ describe('ERP Icon-First Component Kit', () => {
             expect(container.querySelector('svg')).not.toBeNull()
             expect(container.textContent ?? '').not.toMatch(EMOJI_REGEX)
         })
+
+        it('scales font fluidly and stacks long unit beneath long lot code values without mid-token wrapping', () => {
+            render(
+                <KpiMetricCard
+                    icon={<PiFactoryDuotone />}
+                    label="Head of FIFO"
+                    value="RM-261208-05"
+                    unit="356 kg · CS-002 · Z6"
+                    tone="warning"
+                />,
+            )
+
+            const valueEl = screen.getByText('RM-261208-05')
+            const unitEl = screen.getByText('356 kg · CS-002 · Z6')
+
+            expect(valueEl.className).toContain('whitespace-nowrap')
+            expect(valueEl.className).toContain('text-[clamp(')
+            expect(valueEl).toHaveAttribute('title', 'RM-261208-05')
+            expect(unitEl.className).toContain('whitespace-nowrap')
+            expect(unitEl).toHaveAttribute('title', '356 kg · CS-002 · Z6')
+        })
     })
 
     describe('AuditReasonDialog', () => {

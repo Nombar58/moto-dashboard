@@ -38,6 +38,15 @@ export function KpiMetricCard({
     className,
 }: KpiMetricCardProps) {
     const isPositiveDelta = typeof deltaPct === 'number' && deltaPct >= 0
+    const valueStr = String(value)
+    const isLongValue = valueStr.length >= 10
+    const isMediumValue = !isLongValue && valueStr.length >= 7
+    const valueSizeClass = isLongValue
+        ? 'text-[clamp(0.95rem,1.25vw,1.25rem)] leading-tight'
+        : isMediumValue
+          ? 'text-[clamp(1.1rem,1.5vw,1.4rem)] leading-tight'
+          : 'text-[clamp(1.25rem,1.75vw,1.5rem)] leading-tight'
+    const stackUnit = Boolean(unit && (isLongValue || unit.length > 10))
 
     return (
         <div
@@ -47,36 +56,62 @@ export function KpiMetricCard({
             )}
         >
             <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
                     <div
                         aria-hidden="true"
                         className={classNames(
-                            'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-xl',
+                            'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-lg sm:h-10 sm:w-10 sm:text-xl',
                             TONE_BADGE_CLASSES[tone],
                         )}
                     >
                         {icon}
                     </div>
-                    <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                    <div className="min-w-0 flex-1">
+                        <div className="truncate text-[11px] font-semibold uppercase tracking-wide text-gray-500 sm:text-xs dark:text-gray-400">
                             {label}
                         </div>
-                        <div className="mt-1 flex items-baseline gap-1.5">
-                            <span className="font-mono text-2xl font-bold tabular-nums text-gray-900 dark:text-gray-100">
-                                {value}
-                            </span>
-                            {unit && (
-                                <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                        {stackUnit ? (
+                            <div className="mt-1 min-w-0">
+                                <div
+                                    title={valueStr}
+                                    className={classNames(
+                                        'truncate whitespace-nowrap font-mono font-bold tabular-nums text-gray-900 dark:text-gray-100',
+                                        valueSizeClass,
+                                    )}
+                                >
+                                    {value}
+                                </div>
+                                <div
+                                    title={unit}
+                                    className="mt-0.5 truncate whitespace-nowrap text-[11px] font-semibold leading-snug text-gray-500 sm:text-xs dark:text-gray-400"
+                                >
                                     {unit}
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                                <span
+                                    title={valueStr}
+                                    className={classNames(
+                                        'whitespace-nowrap font-mono font-bold tabular-nums text-gray-900 dark:text-gray-100',
+                                        valueSizeClass,
+                                    )}
+                                >
+                                    {value}
                                 </span>
-                            )}
-                        </div>
+                                {unit && (
+                                    <span className="whitespace-nowrap text-[11px] font-semibold text-gray-500 sm:text-xs dark:text-gray-400">
+                                        {unit}
+                                    </span>
+                                )}
+                            </div>
+                        )}
                     </div>
                 </div>
                 {typeof deltaPct === 'number' && (
                     <span
                         className={classNames(
-                            'inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 font-mono text-xs font-semibold tabular-nums',
+                            'inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-xs font-semibold tabular-nums',
                             isPositiveDelta
                                 ? 'bg-success-subtle text-success'
                                 : 'bg-error-subtle text-error',
