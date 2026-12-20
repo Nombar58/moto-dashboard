@@ -48,6 +48,7 @@ import { DeliveriesTab } from './_components/DeliveriesTab'
 import { DeliveryNotePrintModal } from './_components/DeliveryNotePrintModal'
 import { RmReceivingTab } from './_components/RmReceivingTab'
 import { ReceivingSlipPrintModal } from './_components/ReceivingSlipPrintModal'
+import { RequisitionSlipPrintModal } from './_components/RequisitionSlipPrintModal'
 import {
     formatDateIsoDisplay,
     groupReceivingsByRcv,
@@ -355,6 +356,10 @@ export default function StorePage() {
         open: boolean
         receivingNo: string | null
     }>({ open: false, receivingNo: null })
+    const [printingRqState, setPrintingRqState] = useState<{
+        open: boolean
+        requisitionNo: string | null
+    }>({ open: false, requisitionNo: null })
 
     const rcvGroups = useMemo(
         () => groupReceivingsByRcv(receivings),
@@ -1487,12 +1492,24 @@ export default function StorePage() {
                 header: 'Actions',
                 enableSorting: false,
                 cell: ({ row }) => {
+                    const req = row.original
                     if (!canWrite) {
                         return (
-                            <span className="text-xs text-gray-400">Read</span>
+                            <div className="flex items-center gap-2">
+                                <IconActionButton
+                                    icon={<PiPrinterDuotone />}
+                                    label={`Print ${req.requisitionNo}`}
+                                    tone="neutral"
+                                    onClick={() =>
+                                        setPrintingRqState({
+                                            open: true,
+                                            requisitionNo: req.requisitionNo,
+                                        })
+                                    }
+                                />
+                            </div>
                         )
                     }
-                    const req = row.original
                     const isClosed =
                         Boolean(req.isClosed) || req.pendingKg <= 0
                     const canManualClose =
@@ -1509,6 +1526,17 @@ export default function StorePage() {
                         .join(' & ')
                     return (
                         <div className="flex items-center gap-2">
+                            <IconActionButton
+                                icon={<PiPrinterDuotone />}
+                                label={`Print ${req.requisitionNo}`}
+                                tone="neutral"
+                                onClick={() =>
+                                    setPrintingRqState({
+                                        open: true,
+                                        requisitionNo: req.requisitionNo,
+                                    })
+                                }
+                            />
                             <IconActionButton
                                 icon={<PiQueueDuotone />}
                                 label={
@@ -1685,7 +1713,7 @@ export default function StorePage() {
         <>
             <div
                 className={
-                    printingDn || printingRcvState.open
+                    printingDn || printingRcvState.open || printingRqState.open
                         ? 'no-print mx-auto w-full min-w-0 max-w-[1440px] space-y-5'
                         : 'mx-auto w-full min-w-0 max-w-[1440px] space-y-5'
                 }
@@ -2049,38 +2077,59 @@ export default function StorePage() {
                     <Tabs.TabContent value="issues-returns">
                         <div className="space-y-6">
                             <div>
-                                <div className="mb-2 flex items-center justify-between">
+                                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                                     <h2 className="text-sm font-bold uppercase tracking-wide text-gray-700 dark:text-gray-300">
                                         Production Requisitions
                                     </h2>
-                                    {canWrite && (
-                                        <div className="flex items-center gap-2">
-                                            <Button
-                                                size="sm"
-                                                variant="default"
-                                                icon={
-                                                    <PiArrowUUpLeftDuotone aria-hidden="true" />
-                                                }
-                                                onClick={() =>
-                                                    openReturnDrawer()
-                                                }
-                                            >
-                                                + Return
-                                            </Button>
-                                            <Button
-                                                size="sm"
-                                                variant="solid"
-                                                icon={
-                                                    <PiQueueDuotone aria-hidden="true" />
-                                                }
-                                                onClick={() =>
-                                                    openIssueDrawer()
-                                                }
-                                            >
-                                                + Auto-FIFO
-                                            </Button>
-                                        </div>
-                                    )}
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <Button
+                                            size="sm"
+                                            variant="default"
+                                            disabled={requisitions.length === 0}
+                                            icon={
+                                                <PiPrinterDuotone aria-hidden="true" />
+                                            }
+                                            onClick={() =>
+                                                setPrintingRqState({
+                                                    open: true,
+                                                    requisitionNo:
+                                                        requisitions[0]
+                                                            ?.requisitionNo ??
+                                                        null,
+                                                })
+                                            }
+                                        >
+                                            Print RQ
+                                        </Button>
+                                        {canWrite && (
+                                            <>
+                                                <Button
+                                                    size="sm"
+                                                    variant="default"
+                                                    icon={
+                                                        <PiArrowUUpLeftDuotone aria-hidden="true" />
+                                                    }
+                                                    onClick={() =>
+                                                        openReturnDrawer()
+                                                    }
+                                                >
+                                                    + Return
+                                                </Button>
+                                                <Button
+                                                    size="sm"
+                                                    variant="solid"
+                                                    icon={
+                                                        <PiQueueDuotone aria-hidden="true" />
+                                                    }
+                                                    onClick={() =>
+                                                        openIssueDrawer()
+                                                    }
+                                                >
+                                                    + Auto-FIFO
+                                                </Button>
+                                            </>
+                                        )}
+                                    </div>
                                 </div>
                                 <ErpDataTable
                                     data={requisitions}
@@ -2673,6 +2722,16 @@ export default function StorePage() {
                     initialReceivingNo={printingRcvState.receivingNo}
                     onClose={() =>
                         setPrintingRcvState({ open: false, receivingNo: null })
+                    }
+                />
+            )}
+
+            {printingRqState.open && requisitions.length > 0 && (
+                <RequisitionSlipPrintModal
+                    requisitions={requisitions}
+                    initialRequisitionNo={printingRqState.requisitionNo}
+                    onClose={() =>
+                        setPrintingRqState({ open: false, requisitionNo: null })
                     }
                 />
             )}
