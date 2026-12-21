@@ -341,7 +341,7 @@ describe('Store Enhancements UI (Tanks, Drum/IBC Tare, Delivery Note Print)', ()
             soNumber: 'SO-261214-01',
             customerCode: 'CUST-01',
             deliveryDate: '2026-12-14T00:00:00.000Z',
-            dispatchedAt: null,
+            dispatchedAt: '2026-12-14T09:45:00.000Z',
             vehicleNo: '70-8888',
             customer: {
                 code: 'CUST-01',
@@ -396,6 +396,9 @@ describe('Store Enhancements UI (Tanks, Drum/IBC Tare, Delivery Note Print)', ()
 
         expect(screen.queryByText(/Customer code/i)).not.toBeInTheDocument()
         expect(screen.queryByText(/Contact :/i)).not.toBeInTheDocument()
+
+        expect(screen.getAllByText('14/12/2026')).toHaveLength(2)
+        expect(screen.queryByText(/16:45/)).not.toBeInTheDocument()
 
         expect(screen.getByText('CL: CL-261214-01')).toBeInTheDocument()
         expect(screen.queryByText(/TK-01/)).not.toBeInTheDocument()

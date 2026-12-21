@@ -64,7 +64,7 @@ export function DeliveryNotePrintModal({
                     <dt className="text-gray-900">Dispatched at :</dt>
                     <dd className="tabular-nums text-black">
                         {delivery.dispatchedAt
-                            ? formatDateTimeDisplay(delivery.dispatchedAt)
+                            ? formatDateSlashDisplay(delivery.dispatchedAt)
                             : '—'}
                     </dd>
 
