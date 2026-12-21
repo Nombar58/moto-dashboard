@@ -60,20 +60,46 @@ export const COA_INCLUDE = {
             items: {
                 orderBy: { id: 'asc' },
                 include: {
-                    packaging: true,
+                    packaging: {
+                        include: {
+                            consolidation: {
+                                include: {
+                                    sources: {
+                                        orderBy: { id: 'asc' },
+                                        select: { lotNo: true },
+                                    },
+                                },
+                            },
+                        },
+                    },
                     cracklingLot: {
                         include: {
                             product: { select: { sku: true, name: true } },
+                            sources: {
+                                orderBy: { id: 'asc' },
+                                select: { batchNo: true },
+                            },
                         },
                     },
                 },
             },
         },
     },
-    consolidation: true,
+    consolidation: {
+        include: {
+            sources: {
+                orderBy: { id: 'asc' },
+                select: { lotNo: true },
+            },
+        },
+    },
     cracklingLot: {
         include: {
             product: { select: { sku: true, name: true } },
+            sources: {
+                orderBy: { id: 'asc' },
+                select: { batchNo: true },
+            },
         },
     },
 } satisfies Prisma.CoaCertificateInclude
@@ -427,6 +453,7 @@ export interface PrintableCoaPayload {
         ckLotNo: string | null
         clLotNos: string[]
         ckLotNos: string[]
+        batchNos: string[]
         packageNos: string[]
         totalNetKg: number | null
         mfgDate?: string | null
@@ -611,6 +638,34 @@ export function buildCoaPrintPayload(
             : coa.ckLotNo
               ? [coa.ckLotNo]
               : []
+    const toBatchNo = (lotNo: string) => lotNo.trim().replace(/^FG-/i, '')
+    const deliveryBatchNos: string[] = []
+    for (const it of deliveryItems) {
+        for (const src of it.packaging?.consolidation?.sources ?? []) {
+            const bt = toBatchNo(src.lotNo)
+            if (bt) deliveryBatchNos.push(bt)
+        }
+        for (const src of it.cracklingLot?.sources ?? []) {
+            const bt = src.batchNo.trim()
+            if (bt) deliveryBatchNos.push(bt)
+        }
+    }
+    const fallbackBatchNos: string[] = []
+    if (deliveryBatchNos.length === 0) {
+        for (const src of coa.consolidation?.sources ?? []) {
+            const bt = toBatchNo(src.lotNo)
+            if (bt) fallbackBatchNos.push(bt)
+        }
+        for (const src of coa.cracklingLot?.sources ?? []) {
+            const bt = src.batchNo.trim()
+            if (bt) fallbackBatchNos.push(bt)
+        }
+    }
+    const batchNos = Array.from(
+        new Set(
+            deliveryBatchNos.length > 0 ? deliveryBatchNos : fallbackBatchNos,
+        ),
+    )
     const totalNetKg =
         deliveryItems.length > 0
             ? Number(
@@ -671,6 +726,7 @@ export function buildCoaPrintPayload(
             ckLotNo: coa.ckLotNo ?? ckLotNos[0] ?? null,
             clLotNos,
             ckLotNos,
+            batchNos,
             packageNos,
             totalNetKg,
             mfgDate: mfgSourceDate.toISOString(),

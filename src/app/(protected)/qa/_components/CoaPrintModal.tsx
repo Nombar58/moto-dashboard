@@ -27,12 +27,18 @@ export function CoaPrintModal({ coa, onClose }: CoaPrintModalProps) {
             : coa.references.ckLotNo
               ? [coa.references.ckLotNo]
               : []
+    const batchList =
+        coa.references.batchNos && coa.references.batchNos.length > 0
+            ? coa.references.batchNos
+            : []
     const lotNo =
-        clLotList.length > 0
-            ? clLotList.join(', ')
-            : ckLotList.length > 0
-              ? ckLotList.join(', ')
-              : '—'
+        batchList.length > 0
+            ? batchList.join(', ')
+            : clLotList.length > 0
+              ? clLotList.join(', ')
+              : ckLotList.length > 0
+                ? ckLotList.join(', ')
+                : '—'
     const quantityShipped =
         coa.references.totalNetKg !== null
             ? `${formatKg(coa.references.totalNetKg)} kg.`

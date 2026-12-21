@@ -100,18 +100,38 @@ const { mockPrisma, state } = vi.hoisted(() => {
                 const pkg = it.packageNo
                     ? dbState.packaging.get(it.packageNo) ?? null
                     : null
+                const pkgConsolidation = pkg
+                    ? dbState.consolidations.get(pkg.clLotNo) ?? null
+                    : null
+                const pkgSources = pkgConsolidation
+                    ? dbState.consolidationSources
+                          .filter((s) => s.clLotNo === pkgConsolidation.clLotNo)
+                          .sort((a, b) => a.id - b.id)
+                          .map((s) => ({ lotNo: s.lotNo }))
+                    : []
                 const ck = it.ckLotNo
                     ? dbState.cracklingLots.get(it.ckLotNo) ?? null
                     : null
                 return {
                     ...clone(it),
-                    packaging: pkg ? clone(pkg) : null,
+                    packaging: pkg
+                        ? {
+                              ...clone(pkg),
+                              consolidation: pkgConsolidation
+                                  ? {
+                                        ...clone(pkgConsolidation),
+                                        sources: pkgSources,
+                                    }
+                                  : null,
+                          }
+                        : null,
                     cracklingLot: ck
                         ? {
                               ...clone(ck),
                               product: dbState.products.get(ck.productSku)
                                   ? clone(dbState.products.get(ck.productSku))
                                   : null,
+                              sources: [],
                           }
                         : null,
                 }
@@ -163,8 +183,21 @@ const { mockPrisma, state } = vi.hoisted(() => {
                   }
                 : null,
             delivery: delivery ? hydrateDelivery(delivery) : null,
-            consolidation: consolidation ? clone(consolidation) : null,
-            cracklingLot: cracklingLot ? clone(cracklingLot) : null,
+            consolidation: consolidation
+                ? {
+                      ...clone(consolidation),
+                      sources: dbState.consolidationSources
+                          .filter((s) => s.clLotNo === consolidation.clLotNo)
+                          .sort((a, b) => a.id - b.id)
+                          .map((s) => ({ lotNo: s.lotNo })),
+                  }
+                : null,
+            cracklingLot: cracklingLot
+                ? {
+                      ...clone(cracklingLot),
+                      sources: [],
+                  }
+                : null,
         }
     }
 
@@ -1624,6 +1657,10 @@ describe('QA & COA API endpoints', () => {
             expect(printBody.data.references.packageNos).toContain(
                 'PKG-261210-01',
             )
+            expect(printBody.data.references.batchNos).toEqual([
+                'BT-261210-01',
+                'BT-261210-02',
+            ])
             expect(printBody.data.company.name).toBe('MOTO FOODS CO.,LTD.')
             expect(printBody.data.references.mfgDate).toBeTruthy()
             expect(printBody.data.references.bbfDate).toBeTruthy()

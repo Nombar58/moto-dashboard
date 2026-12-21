@@ -229,6 +229,7 @@ export interface PrintableCoaData {
         ckLotNo: string | null
         clLotNos?: string[]
         ckLotNos?: string[]
+        batchNos?: string[]
         packageNos: string[]
         totalNetKg: number | null
         mfgDate?: string | null

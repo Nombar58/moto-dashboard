@@ -591,6 +591,12 @@ describe('QaPage UI', () => {
                             packageNo: 'PK-01',
                             clLotNo: 'CL-261210-01',
                             netKg: '500.000',
+                            consolidation: {
+                                sources: [
+                                    { lotNo: 'FG-BT-261210-01' },
+                                    { lotNo: 'FG-BT-261210-02' },
+                                ],
+                            },
                         },
                         cracklingLot: null,
                     },
@@ -603,6 +609,9 @@ describe('QaPage UI', () => {
                             packageNo: 'PK-02',
                             clLotNo: 'CL-261211-01',
                             netKg: '300.000',
+                            consolidation: {
+                                sources: [{ lotNo: 'FG-BT-261211-01' }],
+                            },
                         },
                         cracklingLot: null,
                     },
@@ -615,6 +624,12 @@ describe('QaPage UI', () => {
                             packageNo: 'PK-03',
                             clLotNo: 'CL-261210-01',
                             netKg: '200.000',
+                            consolidation: {
+                                sources: [
+                                    { lotNo: 'FG-BT-261210-01' },
+                                    { lotNo: 'FG-BT-261210-02' },
+                                ],
+                            },
                         },
                         cracklingLot: null,
                     },
@@ -630,6 +645,11 @@ describe('QaPage UI', () => {
             'CL-261210-01',
             'CL-261211-01',
         ])
+        expect(payload.references.batchNos).toEqual([
+            'BT-261210-01',
+            'BT-261210-02',
+            'BT-261211-01',
+        ])
         expect(payload.references.ckLotNos).toEqual([])
         expect(payload.references.totalNetKg).toBe(1000)
 
@@ -637,7 +657,7 @@ describe('QaPage UI', () => {
             <CoaPrintModal coa={payload} onClose={vi.fn()} />,
         )
         expect(
-            screen.getByText('CL-261210-01, CL-261211-01'),
+            screen.getByText('BT-261210-01, BT-261210-02, BT-261211-01'),
         ).toBeInTheDocument()
         unmount()
 
