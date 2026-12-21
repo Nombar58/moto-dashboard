@@ -774,7 +774,7 @@ export function InspectionsTab({
                                     Consolidation Lots — Weighted Average (%FFA / %MC)
                                 </h2>
                                 <p className="text-xs text-gray-500">
-                                    Auto-calculated from source FG-BT-* batch inspections
+                                    Latest POST_CONSOLIDATION lab test or weighted average from source FG-BT-* batches
                                 </p>
                             </div>
                         </div>
@@ -795,6 +795,11 @@ export function InspectionsTab({
                                             {cl.clLotNo}
                                         </span>
                                         <StatusPill status={cl.result} />
+                                        {cl.sourceMethod === 'LAB_TEST' && (
+                                            <Tag className="border-primary/20 bg-primary-subtle font-mono text-[10px] font-semibold text-primary">
+                                                Lab
+                                            </Tag>
+                                        )}
                                     </div>
                                     <div className="font-mono text-[11px] tabular-nums text-gray-600 dark:text-gray-300">
                                         FFA {formatPct(cl.ffaPct)} · MC{' '}
@@ -802,8 +807,10 @@ export function InspectionsTab({
                                     </div>
                                     <div className="font-mono text-[10px] tabular-nums text-gray-500">
                                         {cl.destTankCode} ·{' '}
-                                        {formatKg(cl.outputKg)} kg · Avg (
-                                        {cl.sourceCount} batches)
+                                        {formatKg(cl.outputKg)} kg ·{' '}
+                                        {cl.sourceMethod === 'LAB_TEST'
+                                            ? 'Lab tested'
+                                            : `Avg (${cl.sourceCount} batches)`}
                                     </div>
                                 </div>
                                 {canWrite && (

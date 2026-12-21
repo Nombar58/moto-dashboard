@@ -1422,6 +1422,37 @@ describe('QA & COA API endpoints', () => {
                 mcPct: 0.14,
                 result: QaResult.PASS,
                 sourceCount: 2,
+                sourceMethod: 'WEIGHTED_AVG',
+            })
+
+            // Recording a POST_CONSOLIDATION lab test keeps CL-261210-01 visible in consolidationAverages with LAB_TEST
+            await createInspectionHandler(
+                await makeReq(
+                    'http://localhost/api/qa/inspections',
+                    'POST',
+                    1,
+                    {
+                        lotNo: 'CL-261210-01',
+                        stage: 'POST_CONSOLIDATION',
+                        inspectedAt: '2026-12-10T08:30:00.000Z',
+                        ffaPct: 0.55,
+                        mcPct: 0.18,
+                    },
+                ),
+            )
+            const labSummaryRes = await getQaSummaryHandler(
+                await makeReq('http://localhost/api/qa/summary', 'GET', 1),
+            )
+            const labSummaryBody = await labSummaryRes.json()
+            expect(
+                labSummaryBody.data.pendingQueue.consolidations,
+            ).toHaveLength(0)
+            expect(labSummaryBody.data.consolidationAverages).toHaveLength(1)
+            expect(labSummaryBody.data.consolidationAverages[0]).toMatchObject({
+                clLotNo: 'CL-261210-01',
+                ffaPct: 0.55,
+                mcPct: 0.18,
+                sourceMethod: 'LAB_TEST',
             })
 
             // Updating Spec threshold via PATCH /api/qa/specs re-evaluates existing inspections using that specVersion

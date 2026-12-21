@@ -119,11 +119,6 @@ export async function GET(req: Request) {
                 .filter((i) => i.stage === QaStage.POST_PRODUCTION)
                 .map((i) => i.lotNo),
         )
-        const inspectedPostClLots = new Set(
-            inspections
-                .filter((i) => i.stage === QaStage.POST_CONSOLIDATION)
-                .map((i) => i.lotNo),
-        )
         const inspectedCracklingLots = new Set(
             inspections
                 .filter((i) => i.stage === QaStage.CRACKLING)
@@ -154,6 +149,22 @@ export async function GET(req: Request) {
             if (eff) {
                 const matched = rows.find((r) => r.id === eff.id)
                 if (matched) effectivePostProdByLot.set(lotNo, matched)
+            }
+        }
+
+        const postClByLot = new Map<string, typeof inspections>()
+        for (const row of inspections) {
+            if (row.stage !== QaStage.POST_CONSOLIDATION) continue
+            const list = postClByLot.get(row.lotNo) ?? []
+            list.push(row)
+            postClByLot.set(row.lotNo, list)
+        }
+        const effectivePostClByLot = new Map<string, (typeof inspections)[number]>()
+        for (const [lotNo, rows] of postClByLot.entries()) {
+            const eff = pickEffectiveInspection(rows)
+            if (eff) {
+                const matched = rows.find((r) => r.id === eff.id)
+                if (matched) effectivePostClByLot.set(lotNo, matched)
             }
         }
 
@@ -196,11 +207,38 @@ export async function GET(req: Request) {
             specVersion: number
             result: QaResult
             sourceCount: number
+            sourceMethod?: 'LAB_TEST' | 'WEIGHTED_AVG'
+            inspectionId?: number
         }> = []
 
         for (const cl of consolidations) {
-            if (inspectedPostClLots.has(cl.clLotNo)) continue
             const sources = sourcesByCl.get(cl.clLotNo) ?? []
+            const effPostCl = effectivePostClByLot.get(cl.clLotNo)
+            if (effPostCl) {
+                consolidationAverages.push({
+                    clLotNo: cl.clLotNo,
+                    consolidatedAt: cl.consolidatedAt,
+                    destTankCode: cl.destTankCode,
+                    outputKg: Number(cl.outputKg),
+                    remainingKg: Number(cl.remainingKg),
+                    ffaPct:
+                        effPostCl.ffaPct != null
+                            ? Number(effPostCl.ffaPct)
+                            : null,
+                    mcPct:
+                        effPostCl.mcPct != null
+                            ? Number(effPostCl.mcPct)
+                            : null,
+                    specCode: effPostCl.specCode,
+                    specVersion: effPostCl.specVersion,
+                    result: effPostCl.result,
+                    sourceCount: sources.length,
+                    sourceMethod: 'LAB_TEST',
+                    inspectionId: effPostCl.id,
+                })
+                continue
+            }
+
             const weightedInputs = sources.map((src) => {
                 const eff = effectivePostProdByLot.get(src.lotNo)
                 return {
@@ -235,6 +273,7 @@ export async function GET(req: Request) {
                         specVersion: activeOilSpec.specVersion,
                         result,
                         sourceCount: sources.length,
+                        sourceMethod: 'WEIGHTED_AVG',
                     })
                     continue
                 }

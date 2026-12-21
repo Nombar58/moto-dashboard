@@ -76,6 +76,8 @@ export interface ConsolidationAverageItem {
     specVersion: number
     result: QaResultValue
     sourceCount: number
+    sourceMethod?: 'LAB_TEST' | 'WEIGHTED_AVG'
+    inspectionId?: number
 }
 
 export interface PendingCracklingItem {
