@@ -5,7 +5,7 @@ import { requirePermission } from '@/lib/auth/rbac'
 import { getClientIp, parseJsonBody } from '@/lib/auth/route-helpers'
 import { requireActiveSession } from '@/lib/auth/session'
 import { writeAuditLog } from '@/lib/domain/audit'
-import { round2 } from '@/lib/domain/coa'
+import { round2, syncAffectedCoasForLotTx } from '@/lib/domain/coa'
 import {
     assertInspectionTimestampsTx,
     evaluateQaInspectionResult,
@@ -207,6 +207,17 @@ export async function POST(req: Request) {
                         ? `Retest of inspection #${parsed.retestOfId}`
                         : `Initial QA inspection for ${canonicalLotNo}`,
                 ipAddress: ip,
+            })
+
+            await syncAffectedCoasForLotTx(tx, {
+                lotNo: canonicalLotNo,
+                stage: parsed.stage,
+                userId: session.userId,
+                ipAddress: ip,
+                reason:
+                    parsed.retestOfId != null
+                        ? `Auto-sync COA from QA retest #${saved.id}`
+                        : `Auto-sync COA from QA inspection #${saved.id}`,
             })
 
             return saved

@@ -1,4 +1,6 @@
+import { AuditAction } from '@prisma/client'
 import type { DbTx } from '@/lib/db'
+import { writeAuditLog } from '@/lib/domain/audit'
 import { DomainError, round3 } from '@/lib/domain/fifo'
 
 export interface WeightedCoaSourceInput {
@@ -298,5 +300,393 @@ export async function resolveCoaMetricsTx(
         specCode: referenceInspection?.specCode ?? 'FG-OIL',
         specVersion: referenceInspection?.specVersion ?? 1,
         method: 'WEIGHTED_BATCH_AVG',
+    }
+}
+
+export interface CoaCertificateForSync {
+    coaNo: string
+    status?: string
+    clLotNo: string | null
+    ckLotNo: string | null
+    ffaPct?: unknown
+    mcPct?: unknown
+    moisturePct?: unknown
+    delivery?: {
+        items?: Array<{
+            kg: unknown
+            ckLotNo: string | null
+            packaging?: { clLotNo: string } | null
+        }>
+    } | null
+}
+
+export interface SyncedCoaMetrics {
+    coaNo: string
+    ffaPct: number | null
+    mcPct: number | null
+    moisturePct: number | null
+}
+
+const COA_SYNC_INCLUDE = {
+    delivery: {
+        include: {
+            items: {
+                orderBy: { id: 'asc' as const },
+                include: {
+                    packaging: {
+                        select: { clLotNo: true },
+                    },
+                },
+            },
+        },
+    },
+}
+
+function normalizeRoundedMetric(value: unknown): number | null {
+    const raw = toNullableMetric(value)
+    return raw !== null ? round2(raw) : null
+}
+
+function extractCoaRefLots(coa: CoaCertificateForSync): {
+    clLotNos: string[]
+    ckLotNos: string[]
+} {
+    const items = coa.delivery?.items ?? []
+    const clSet = new Set<string>()
+    const ckSet = new Set<string>()
+
+    if (coa.clLotNo) clSet.add(coa.clLotNo)
+    if (coa.ckLotNo) ckSet.add(coa.ckLotNo)
+
+    for (const item of items) {
+        if (item.packaging?.clLotNo) {
+            clSet.add(item.packaging.clLotNo)
+        }
+        if (item.ckLotNo) {
+            ckSet.add(item.ckLotNo)
+        }
+    }
+
+    return {
+        clLotNos: Array.from(clSet),
+        ckLotNos: Array.from(ckSet),
+    }
+}
+
+function isSkippableQaResolutionError(err: unknown): boolean {
+    return (
+        err instanceof DomainError &&
+        (err.code === 'QA_INSPECTION_NOT_FOUND' || err.code === 'NOT_FOUND')
+    )
+}
+
+/**
+ * Computes the latest effective COA metrics for an issued certificate,
+ * taking into account QA retests and kg-weighted multi-CL / multi-CK deliveries.
+ */
+export async function resolveCoaMetricsForCertificateTx(
+    tx: DbTx,
+    coa: CoaCertificateForSync,
+): Promise<{
+    ffaPct: number | null
+    mcPct: number | null
+    moisturePct: number | null
+} | null> {
+    const items = coa.delivery?.items ?? []
+    const clWeights = new Map<string, number>()
+    const ckWeights = new Map<string, number>()
+
+    for (const item of items) {
+        const kg = round3(Number(item.kg ?? 0))
+        if (kg <= 0) continue
+        if (item.packaging?.clLotNo) {
+            clWeights.set(
+                item.packaging.clLotNo,
+                round3((clWeights.get(item.packaging.clLotNo) ?? 0) + kg),
+            )
+        } else if (item.ckLotNo) {
+            ckWeights.set(
+                item.ckLotNo,
+                round3((ckWeights.get(item.ckLotNo) ?? 0) + kg),
+            )
+        }
+    }
+
+    const isCrackling = Boolean(coa.ckLotNo) || (clWeights.size === 0 && ckWeights.size > 0)
+
+    if (isCrackling) {
+        if (ckWeights.size === 0 && coa.ckLotNo) {
+            ckWeights.set(coa.ckLotNo, 1)
+        }
+        let weightedSum = 0
+        let weightKg = 0
+        for (const [ckLotNo, kg] of ckWeights.entries()) {
+            try {
+                const resolved = await resolveCoaMetricsTx(tx, { ckLotNo })
+                if (resolved.moisturePct !== null) {
+                    weightedSum += kg * resolved.moisturePct
+                    weightKg += kg
+                }
+            } catch (err) {
+                if (isSkippableQaResolutionError(err)) continue
+                throw err
+            }
+        }
+        if (weightKg <= 0) {
+            return null
+        }
+        return {
+            ffaPct: null,
+            mcPct: null,
+            moisturePct: round2(weightedSum / weightKg),
+        }
+    }
+
+    if (clWeights.size === 0 && coa.clLotNo) {
+        clWeights.set(coa.clLotNo, 1)
+    }
+    if (clWeights.size === 0) {
+        return null
+    }
+
+    const resolvedLots: Array<{
+        kg: number
+        ffaPct: number | null
+        mcPct: number | null
+    }> = []
+
+    for (const [clLotNo, kg] of clWeights.entries()) {
+        try {
+            const resolved = await resolveCoaMetricsTx(tx, { clLotNo })
+            resolvedLots.push({
+                kg,
+                ffaPct: resolved.ffaPct,
+                mcPct: resolved.mcPct,
+            })
+        } catch (err) {
+            if (isSkippableQaResolutionError(err)) continue
+            throw err
+        }
+    }
+
+    if (resolvedLots.length === 0) {
+        return null
+    }
+
+    if (resolvedLots.length === 1) {
+        return {
+            ffaPct: resolvedLots[0].ffaPct,
+            mcPct: resolvedLots[0].mcPct,
+            moisturePct: null,
+        }
+    }
+
+    const weighted = computeWeightedCoaMetrics(resolvedLots)
+    return {
+        ffaPct: weighted.ffaPct,
+        mcPct: weighted.mcPct,
+        moisturePct: null,
+    }
+}
+
+async function applyCoaMetricSyncTx(
+    tx: DbTx,
+    coa: CoaCertificateForSync,
+    params: {
+        userId: number | null
+        ipAddress?: string
+        reason: string
+    },
+): Promise<SyncedCoaMetrics | null> {
+    const next = await resolveCoaMetricsForCertificateTx(tx, coa)
+    if (!next) {
+        return null
+    }
+
+    const curFfa = normalizeRoundedMetric(coa.ffaPct)
+    const curMc = normalizeRoundedMetric(coa.mcPct)
+    const curMoisture = normalizeRoundedMetric(coa.moisturePct)
+
+    if (
+        curFfa === next.ffaPct &&
+        curMc === next.mcPct &&
+        curMoisture === next.moisturePct
+    ) {
+        return null
+    }
+
+    await tx.coaCertificate.update({
+        where: { coaNo: coa.coaNo },
+        data: {
+            ffaPct: next.ffaPct,
+            mcPct: next.mcPct,
+            moisturePct: next.moisturePct,
+        },
+    })
+
+    await writeAuditLog(tx, {
+        userId: params.userId,
+        action: AuditAction.UPDATE,
+        entityType: 'CoaCertificate',
+        entityId: coa.coaNo,
+        before: {
+            ffaPct: curFfa,
+            mcPct: curMc,
+            moisturePct: curMoisture,
+        },
+        after: next,
+        reason: params.reason,
+        ipAddress: params.ipAddress,
+    })
+
+    return {
+        coaNo: coa.coaNo,
+        ...next,
+    }
+}
+
+/**
+ * Automatically recalculates and updates any non-VOID COA certificates affected
+ * by a QA inspection create/retest, update, or delete on `lotNo`.
+ */
+export async function syncAffectedCoasForLotTx(
+    tx: DbTx,
+    params: {
+        lotNo: string
+        stage: 'POST_PRODUCTION' | 'POST_CONSOLIDATION' | 'CRACKLING'
+        userId: number | null
+        ipAddress?: string
+        reason: string
+    },
+): Promise<SyncedCoaMetrics[]> {
+    let affectedClLots: string[] = []
+    let affectedCkLots: string[] = []
+
+    if (params.stage === 'POST_PRODUCTION') {
+        const sources = await tx.consolidationSource.findMany({
+            where: { lotNo: params.lotNo },
+            select: { clLotNo: true, lotNo: true },
+        })
+        affectedClLots = Array.from(
+            new Set(
+                sources
+                    .filter((s) => s.lotNo === params.lotNo)
+                    .map((s) => s.clLotNo),
+            ),
+        )
+        if (affectedClLots.length === 0) {
+            return []
+        }
+    } else if (params.stage === 'POST_CONSOLIDATION') {
+        affectedClLots = [params.lotNo]
+    } else {
+        affectedCkLots = [params.lotNo]
+    }
+
+    const orClauses: Array<Record<string, unknown>> = []
+    if (affectedClLots.length > 0) {
+        orClauses.push(
+            { clLotNo: { in: affectedClLots } },
+            {
+                delivery: {
+                    items: {
+                        some: {
+                            packaging: {
+                                clLotNo: { in: affectedClLots },
+                            },
+                        },
+                    },
+                },
+            },
+        )
+    }
+    if (affectedCkLots.length > 0) {
+        orClauses.push(
+            { ckLotNo: { in: affectedCkLots } },
+            {
+                delivery: {
+                    items: {
+                        some: {
+                            ckLotNo: { in: affectedCkLots },
+                        },
+                    },
+                },
+            },
+        )
+    }
+
+    const candidates = (await tx.coaCertificate.findMany({
+        where: {
+            status: { not: 'VOID' },
+            OR: orClauses,
+        } as never,
+        include: COA_SYNC_INCLUDE,
+    })) as CoaCertificateForSync[]
+
+    const clSet = new Set(affectedClLots)
+    const ckSet = new Set(affectedCkLots)
+    const synced: SyncedCoaMetrics[] = []
+
+    for (const coa of candidates) {
+        if (coa.status === 'VOID') continue
+        const refs = extractCoaRefLots(coa)
+        const matches =
+            refs.clLotNos.some((cl) => clSet.has(cl)) ||
+            refs.ckLotNos.some((ck) => ckSet.has(ck))
+        if (!matches) continue
+
+        const updated = await applyCoaMetricSyncTx(tx, coa, {
+            userId: params.userId,
+            ipAddress: params.ipAddress,
+            reason: params.reason,
+        })
+        if (updated) {
+            synced.push(updated)
+        }
+    }
+
+    return synced
+}
+
+/**
+ * Re-syncs all non-VOID COA certificates against the latest effective QA results.
+ */
+export async function syncAllCoasFromQaTx(
+    tx: DbTx,
+    params: {
+        userId: number | null
+        ipAddress?: string
+        reason?: string
+    },
+): Promise<{
+    totalChecked: number
+    updatedCount: number
+    updated: SyncedCoaMetrics[]
+}> {
+    const candidates = (await tx.coaCertificate.findMany({
+        where: { status: { not: 'VOID' } },
+        include: COA_SYNC_INCLUDE,
+    })) as CoaCertificateForSync[]
+
+    const updated: SyncedCoaMetrics[] = []
+    let totalChecked = 0
+    for (const coa of candidates) {
+        if (coa.status === 'VOID') continue
+        totalChecked++
+        const result = await applyCoaMetricSyncTx(tx, coa, {
+            userId: params.userId,
+            ipAddress: params.ipAddress,
+            reason:
+                params.reason ?? 'Manual sync all COAs from latest QA results',
+        })
+        if (result) {
+            updated.push(result)
+        }
+    }
+
+    return {
+        totalChecked,
+        updatedCount: updated.length,
+        updated,
     }
 }

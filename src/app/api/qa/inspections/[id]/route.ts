@@ -15,7 +15,7 @@ import {
 } from '@/lib/auth/route-helpers'
 import { requireActiveSession } from '@/lib/auth/session'
 import { writeAuditLog } from '@/lib/domain/audit'
-import { round2 } from '@/lib/domain/coa'
+import { round2, syncAffectedCoasForLotTx } from '@/lib/domain/coa'
 import {
     assertInspectionDeletableTx,
     assertInspectionTimestampsTx,
@@ -182,6 +182,14 @@ export async function PATCH(req: Request, context: RouteContext) {
                 ipAddress: ip,
             })
 
+            await syncAffectedCoasForLotTx(tx, {
+                lotNo: existing.lotNo,
+                stage: existing.stage,
+                userId: session.userId,
+                ipAddress: ip,
+                reason: `Auto-sync COA from QA inspection #${id} update: ${parsed.reason}`,
+            })
+
             return saved
         })
 
@@ -224,6 +232,14 @@ export async function DELETE(req: Request, context: RouteContext) {
                 before: existing,
                 reason,
                 ipAddress: ip,
+            })
+
+            await syncAffectedCoasForLotTx(tx, {
+                lotNo: existing.lotNo,
+                stage: existing.stage,
+                userId: session.userId,
+                ipAddress: ip,
+                reason: `Auto-sync COA after deleting QA inspection #${id}: ${reason}`,
             })
         })
 

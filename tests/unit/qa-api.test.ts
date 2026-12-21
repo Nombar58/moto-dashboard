@@ -395,9 +395,15 @@ const { mockPrisma, state } = vi.hoisted(() => {
         consolidationSource: {
             findMany: vi.fn(async ({ where }: any = {}) => {
                 return dbState.consolidationSources
-                    .filter((s) =>
-                        where?.clLotNo ? s.clLotNo === where.clLotNo : true,
-                    )
+                    .filter((s) => {
+                        if (where?.clLotNo && s.clLotNo !== where.clLotNo) {
+                            return false
+                        }
+                        if (where?.lotNo && s.lotNo !== where.lotNo) {
+                            return false
+                        }
+                        return true
+                    })
                     .map(clone)
             }),
         },
@@ -585,7 +591,14 @@ const { mockPrisma, state } = vi.hoisted(() => {
             findMany: vi.fn(async ({ where, skip = 0, take }: any = {}) => {
                 const rows = Array.from(dbState.coaCertificates.values())
                     .filter((c) => {
-                        if (where?.status && c.status !== where.status)
+                        if (typeof where?.status === 'string' && c.status !== where.status)
+                            return false
+                        if (
+                            where?.status &&
+                            typeof where.status === 'object' &&
+                            where.status.not &&
+                            c.status === where.status.not
+                        )
                             return false
                         if (Array.isArray(where?.OR)) {
                             const hit = where.OR.some((clause: any) => {
@@ -604,11 +617,44 @@ const { mockPrisma, state } = vi.hoisted(() => {
                                         c.clLotNo,
                                         clause.clLotNo.contains,
                                     )
+                                if (Array.isArray(clause.clLotNo?.in))
+                                    return clause.clLotNo.in.includes(c.clLotNo)
                                 if (clause.ckLotNo?.contains)
                                     return matchesSearch(
                                         c.ckLotNo,
                                         clause.ckLotNo.contains,
                                     )
+                                if (Array.isArray(clause.ckLotNo?.in))
+                                    return clause.ckLotNo.in.includes(c.ckLotNo)
+                                if (clause.delivery?.items?.some) {
+                                    const someClause = clause.delivery.items.some
+                                    const dItems = dbState.deliveryItems.filter(
+                                        (it) => it.deliveryNo === c.deliveryNo,
+                                    )
+                                    return dItems.some((it) => {
+                                        if (
+                                            Array.isArray(
+                                                someClause.packaging?.clLotNo?.in,
+                                            )
+                                        ) {
+                                            const pkg = it.packageNo
+                                                ? dbState.packaging.get(it.packageNo)
+                                                : null
+                                            return (
+                                                pkg &&
+                                                someClause.packaging.clLotNo.in.includes(
+                                                    pkg.clLotNo,
+                                                )
+                                            )
+                                        }
+                                        if (Array.isArray(someClause.ckLotNo?.in)) {
+                                            return someClause.ckLotNo.in.includes(
+                                                it.ckLotNo,
+                                            )
+                                        }
+                                        return false
+                                    })
+                                }
                                 if (clause.customerCode?.contains)
                                     return matchesSearch(
                                         c.customerCode,
@@ -784,6 +830,7 @@ import {
     DELETE as deleteCoaHandler,
 } from '@/app/api/qa/coa/[coaNo]/route'
 import { GET as printCoaHandler } from '@/app/api/qa/coa/[coaNo]/print/route'
+import { POST as syncCoaHandler } from '@/app/api/qa/coa/sync/route'
 
 async function makeReq(
     url: string,
@@ -1591,6 +1638,167 @@ describe('QA & COA API endpoints', () => {
                 { params: Promise.resolve({ coaNo: 'COA-261210-01' }) },
             )
             expect(delCoaRes.status).toBe(200)
+        })
+
+        it('auto-syncs issued COA across multi-CL deliveries on QA retest, edit, delete, and bulk sync', async () => {
+            // Add a third batch (BT-03), second consolidation (CL-02), packaging, and delivery item
+            // Fixture already has CL-01 = BT-01 (600 kg) + BT-02 (400 kg) shipped as PKG-261210-01 (1000 kg)
+            state.finishGoods.set('BT-261210-03', {
+                batchNo: 'BT-261210-03',
+                startedAt: new Date('2026-12-10T01:00:00Z'),
+                endedAt: new Date('2026-12-10T03:00:00Z'),
+                oilKg: new Prisma.Decimal('1000.000'),
+                cracklingKg: new Prisma.Decimal('100.000'),
+            })
+            state.consolidations.set('CL-261210-02', {
+                clLotNo: 'CL-261210-02',
+                consolidatedAt: new Date('2026-12-10T08:00:00Z'),
+                destTankCode: 'TANK-01',
+                outputKg: new Prisma.Decimal('1000.000'),
+                remainingKg: new Prisma.Decimal('0.000'),
+            })
+            state.consolidationSources.push({
+                id: 3,
+                clLotNo: 'CL-261210-02',
+                lotNo: 'FG-BT-261210-03',
+                tankCode: 'TANK-01',
+                kg: new Prisma.Decimal('1000.000'),
+            })
+            state.packaging.set('PKG-261210-02', {
+                packageNo: 'PKG-261210-02',
+                packagedAt: new Date('2026-12-10T09:00:00Z'),
+                clLotNo: 'CL-261210-02',
+                tankCode: 'TANK-01',
+                packagingTypeCode: 'IBC',
+                containerNo: 'IBC-02',
+                grossKg: new Prisma.Decimal('1050.000'),
+                tareKg: new Prisma.Decimal('50.000'),
+                netKg: new Prisma.Decimal('1000.000'),
+            })
+            state.deliveryItems.push({
+                id: 2,
+                deliveryNo: 'DN-261210-01',
+                packageNo: 'PKG-261210-02',
+                ckLotNo: null,
+                kg: new Prisma.Decimal('1000.000'),
+            })
+
+            // Initial POST_PRODUCTION inspections:
+            // CL-01 = (BT-01 600kg * 5.40 + BT-02 400kg * 5.40) / 1000 = 5.40 / 0.30
+            // CL-02 = BT-03 1000kg * 3.00 = 3.00 / 0.10
+            const ins1Res = await createInspectionHandler(
+                await makeReq('http://localhost/api/qa/inspections', 'POST', 1, {
+                    lotNo: 'FG-BT-261210-01',
+                    stage: QaStage.POST_PRODUCTION,
+                    inspectedAt: '2026-12-10T04:00:00Z',
+                    ffaPct: 5.4,
+                    mcPct: 0.3,
+                }),
+            )
+            expect(ins1Res.status).toBe(201)
+            const ins1Id = (await ins1Res.json()).data.id
+
+            const ins2Res = await createInspectionHandler(
+                await makeReq('http://localhost/api/qa/inspections', 'POST', 1, {
+                    lotNo: 'FG-BT-261210-02',
+                    stage: QaStage.POST_PRODUCTION,
+                    inspectedAt: '2026-12-10T06:30:00Z',
+                    ffaPct: 5.4,
+                    mcPct: 0.3,
+                }),
+            )
+            expect(ins2Res.status).toBe(201)
+
+            const ins3Res = await createInspectionHandler(
+                await makeReq('http://localhost/api/qa/inspections', 'POST', 1, {
+                    lotNo: 'FG-BT-261210-03',
+                    stage: QaStage.POST_PRODUCTION,
+                    inspectedAt: '2026-12-10T04:00:00Z',
+                    ffaPct: 3.0,
+                    mcPct: 0.1,
+                }),
+            )
+            expect(ins3Res.status).toBe(201)
+            const ins3Id = (await ins3Res.json()).data.id
+
+            // Issue COA from 2-CL delivery -> weighted avg (5.40 + 3.00) / 2 = 4.20, (0.30 + 0.10) / 2 = 0.20
+            const coaRes = await createCoaHandler(
+                await makeReq('http://localhost/api/qa/coa', 'POST', 1, {
+                    deliveryNo: 'DN-261210-01',
+                    issuedAt: '2026-12-10T11:00:00Z',
+                }),
+            )
+            expect(coaRes.status).toBe(201)
+            const coaNo = (await coaRes.json()).data.coaNo
+            expect(Number(state.coaCertificates.get(coaNo).ffaPct)).toBe(4.2)
+            expect(Number(state.coaCertificates.get(coaNo).mcPct)).toBe(0.2)
+
+            // Retest BT-01 -> 4.00 / 0.20 => CL-01 = (4.00*600 + 5.40*400)/1000 = 4.56 / 0.24
+            // COA auto-syncs to (4.56 + 3.00)/2 = 3.78, (0.24 + 0.10)/2 = 0.17
+            const retestRes = await createInspectionHandler(
+                await makeReq('http://localhost/api/qa/inspections', 'POST', 1, {
+                    lotNo: 'FG-BT-261210-01',
+                    stage: QaStage.POST_PRODUCTION,
+                    inspectedAt: '2026-12-10T05:00:00Z',
+                    ffaPct: 4.0,
+                    mcPct: 0.2,
+                    retestOfId: ins1Id,
+                }),
+            )
+            expect(retestRes.status).toBe(201)
+            const retestId = (await retestRes.json()).data.id
+            expect(Number(state.coaCertificates.get(coaNo).ffaPct)).toBe(3.78)
+            expect(Number(state.coaCertificates.get(coaNo).mcPct)).toBe(0.17)
+            expect(
+                state.auditLogs.some(
+                    (l) =>
+                        l.entityType === 'CoaCertificate' &&
+                        l.entityId === coaNo &&
+                        l.action === AuditAction.UPDATE,
+                ),
+            ).toBe(true)
+
+            // PATCH BT-03 -> 2.00 / 0.06 => COA auto-syncs to (4.56 + 2.00)/2 = 3.28, (0.24 + 0.06)/2 = 0.15
+            const patchRes = await patchInspectionHandler(
+                await makeReq(
+                    `http://localhost/api/qa/inspections/${ins3Id}`,
+                    'PATCH',
+                    1,
+                    { ffaPct: 2.0, mcPct: 0.06, reason: 'Lab recalibration' },
+                ),
+                { params: Promise.resolve({ id: String(ins3Id) }) },
+            )
+            expect(patchRes.status).toBe(200)
+            expect(Number(state.coaCertificates.get(coaNo).ffaPct)).toBe(3.28)
+            expect(Number(state.coaCertificates.get(coaNo).mcPct)).toBe(0.15)
+
+            // DELETE Retest on BT-01 => CL-01 reverts to 5.40 / 0.30 => COA auto-syncs to (5.40 + 2.00)/2 = 3.70, (0.30 + 0.06)/2 = 0.18
+            const delRetestRes = await deleteInspectionHandler(
+                await makeReq(
+                    `http://localhost/api/qa/inspections/${retestId}`,
+                    'DELETE',
+                    1,
+                    { reason: 'Duplicate retest entry' },
+                ),
+                { params: Promise.resolve({ id: String(retestId) }) },
+            )
+            expect(delRetestRes.status).toBe(200)
+            expect(Number(state.coaCertificates.get(coaNo).ffaPct)).toBe(3.7)
+            expect(Number(state.coaCertificates.get(coaNo).mcPct)).toBe(0.18)
+
+            // Simulate stale historical COA snapshot and run POST /api/qa/coa/sync
+            const stale = state.coaCertificates.get(coaNo)
+            stale.ffaPct = new Prisma.Decimal('9.99')
+            stale.mcPct = new Prisma.Decimal('0.99')
+
+            const syncRes = await syncCoaHandler(
+                await makeReq('http://localhost/api/qa/coa/sync', 'POST', 1),
+            )
+            expect(syncRes.status).toBe(200)
+            const syncBody = await syncRes.json()
+            expect(syncBody.data.updatedCount).toBe(1)
+            expect(Number(state.coaCertificates.get(coaNo).ffaPct)).toBe(3.7)
+            expect(Number(state.coaCertificates.get(coaNo).mcPct)).toBe(0.18)
         })
     })
 })

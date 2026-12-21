@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import {
+    PiArrowsClockwiseDuotone,
     PiCertificateDuotone,
     PiClockDuotone,
     PiPencilSimpleDuotone,
@@ -138,6 +139,33 @@ export function CoaTab({
     const [reasonInput, setReasonInput] = useState('')
     const [formError, setFormError] = useState<string | null>(null)
     const [submitting, setSubmitting] = useState(false)
+    const [syncingCoas, setSyncingCoas] = useState(false)
+
+    const handleSyncAllCoas = useCallback(async () => {
+        setSyncingCoas(true)
+        try {
+            const res = await fetch('/api/qa/coa/sync', { method: 'POST' })
+            const json = await res.json()
+            if (!res.ok || !json.ok) {
+                onPageError(
+                    extractApiErrorMessage(
+                        json,
+                        'ไม่สามารถซิงค์ค่า COA จากผล QA ได้',
+                    ),
+                )
+                return
+            }
+            const { updatedCount = 0, totalChecked = 0 } = json.data ?? {}
+            onActionMessage(
+                `ซิงค์ค่า COA จากผล QA ล่าสุดแล้ว (อัปเดต ${updatedCount} / ${totalChecked} ใบ)`,
+            )
+            onDataChanged()
+        } catch {
+            onPageError('Network error while syncing COAs')
+        } finally {
+            setSyncingCoas(false)
+        }
+    }, [onActionMessage, onDataChanged, onPageError])
 
     const deliveryOptions = useMemo<SelectOption[]>(
         () =>
@@ -684,14 +712,27 @@ export function CoaTab({
                 emptyLabel="No COA certificates issued"
                 toolbarActions={
                     canWrite ? (
-                        <Button
-                            size="sm"
-                            variant="solid"
-                            icon={<PiPlusCircleDuotone aria-hidden="true" />}
-                            onClick={() => openCreateDrawer()}
-                        >
-                            + COA
-                        </Button>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                                size="sm"
+                                variant="default"
+                                loading={syncingCoas}
+                                icon={
+                                    <PiArrowsClockwiseDuotone aria-hidden="true" />
+                                }
+                                onClick={() => void handleSyncAllCoas()}
+                            >
+                                Sync QA
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="solid"
+                                icon={<PiPlusCircleDuotone aria-hidden="true" />}
+                                onClick={() => openCreateDrawer()}
+                            >
+                                + COA
+                            </Button>
+                        </div>
                     ) : undefined
                 }
             />
