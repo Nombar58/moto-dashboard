@@ -351,7 +351,8 @@ export default function CalibrationPage() {
     )
 
     return (
-        <div className="space-y-5">
+        <>
+            <div className={printOpen ? 'no-print space-y-5' : 'space-y-5'}>
             {/* Page Header */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-center gap-3">
@@ -521,14 +522,6 @@ export default function CalibrationPage() {
                 }}
             />
 
-            {/* FM-MNT-004 Print Modal */}
-            {printOpen && (
-                <CalibrationPrintModal
-                    instruments={instruments}
-                    onClose={() => setPrintOpen(false)}
-                />
-            )}
-
             {/* Delete Audit Dialog */}
             <AuditReasonDialog
                 open={Boolean(deleteTarget)}
@@ -545,5 +538,14 @@ export default function CalibrationPage() {
                 onConfirm={handleConfirmDelete}
             />
         </div>
+
+        {/* FM-MNT-004 Print Modal (sibling outside no-print wrapper) */}
+        {printOpen && (
+            <CalibrationPrintModal
+                instruments={instruments}
+                onClose={() => setPrintOpen(false)}
+            />
+        )}
+        </>
     )
 }

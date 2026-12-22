@@ -50,6 +50,7 @@ import { DeliveryNotePrintModal } from './_components/DeliveryNotePrintModal'
 import { RmReceivingTab } from './_components/RmReceivingTab'
 import { ReceivingSlipPrintModal } from './_components/ReceivingSlipPrintModal'
 import { RequisitionSlipPrintModal } from './_components/RequisitionSlipPrintModal'
+import { PackagingReceiptPrintModal } from './_components/PackagingReceiptPrintModal'
 import {
     ColdZoneMapPanel,
     type ColdCabinetZoneMapModel,
@@ -66,6 +67,7 @@ import {
     toDateInputBangkok,
     toIsoDateStartBangkok,
     type DeliveryRow,
+    type PackagingRow,
     type ReceivingRow,
 } from './_components/store-utils'
 
@@ -381,6 +383,11 @@ export default function StorePage() {
         open: boolean
         requisitionNo: string | null
     }>({ open: false, requisitionNo: null })
+    const [printingPkgState, setPrintingPkgState] = useState<{
+        open: boolean
+        packages: PackagingRow[]
+        packageNo: string | null
+    }>({ open: false, packages: [], packageNo: null })
 
     const rcvGroups = useMemo(
         () => groupReceivingsByRcv(receivings),
@@ -2048,7 +2055,10 @@ export default function StorePage() {
         <>
             <div
                 className={
-                    printingDn || printingRcvState.open || printingRqState.open
+                    printingDn ||
+                    printingRcvState.open ||
+                    printingRqState.open ||
+                    printingPkgState.open
                         ? 'no-print mx-auto w-full min-w-0 max-w-[1440px] space-y-5'
                         : 'mx-auto w-full min-w-0 max-w-[1440px] space-y-5'
                 }
@@ -2602,6 +2612,13 @@ export default function StorePage() {
                             onDataChanged={handleFgDataChanged}
                             onActionMessage={handleSetActionMessage}
                             onPageError={handleSetPageError}
+                            onPrintReceipt={(packages, packageNo) =>
+                                setPrintingPkgState({
+                                    open: true,
+                                    packages,
+                                    packageNo,
+                                })
+                            }
                             onOpenAuditDialog={setAuditDialog}
                             onCloseAuditDialog={handleCloseAuditDialog}
                             onSetAuditSubmitting={setAuditSubmitting}
@@ -3346,6 +3363,20 @@ export default function StorePage() {
                     initialRequisitionNo={printingRqState.requisitionNo}
                     onClose={() =>
                         setPrintingRqState({ open: false, requisitionNo: null })
+                    }
+                />
+            )}
+
+            {printingPkgState.open && printingPkgState.packages.length > 0 && (
+                <PackagingReceiptPrintModal
+                    packages={printingPkgState.packages}
+                    initialPackageNo={printingPkgState.packageNo}
+                    onClose={() =>
+                        setPrintingPkgState({
+                            open: false,
+                            packages: [],
+                            packageNo: null,
+                        })
                     }
                 />
             )}

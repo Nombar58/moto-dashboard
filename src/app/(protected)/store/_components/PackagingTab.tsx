@@ -58,6 +58,7 @@ export interface PackagingTabProps {
     onDataChanged: () => void
     onActionMessage: (msg: string) => void
     onPageError: (err: string) => void
+    onPrintReceipt?: (packages: PackagingRow[], packageNo: string | null) => void
     onOpenAuditDialog: (req: AuditDialogRequest) => void
     onCloseAuditDialog: () => void
     onSetAuditSubmitting: (submitting: boolean) => void
@@ -69,6 +70,7 @@ export function PackagingTab({
     onDataChanged,
     onActionMessage,
     onPageError,
+    onPrintReceipt,
     onOpenAuditDialog,
     onCloseAuditDialog,
     onSetAuditSubmitting,
@@ -99,6 +101,17 @@ export function PackagingTab({
         open: boolean
         packageNo: string | null
     }>({ open: false, packageNo: null })
+
+    const openPrintReceipt = useCallback(
+        (packageNo: string | null) => {
+            if (onPrintReceipt) {
+                onPrintReceipt(packaging, packageNo)
+                return
+            }
+            setPrintReceiptState({ open: true, packageNo })
+        },
+        [onPrintReceipt, packaging],
+    )
 
     const loadData = useCallback(async () => {
         setLoading(true)
@@ -510,10 +523,7 @@ export function PackagingTab({
                             label={`Print Store Receipt ${row.original.packageNo}`}
                             tone="primary"
                             onClick={() =>
-                                setPrintReceiptState({
-                                    open: true,
-                                    packageNo: row.original.packageNo,
-                                })
+                                openPrintReceipt(row.original.packageNo)
                             }
                         />
                         {canWrite && (
@@ -535,11 +545,16 @@ export function PackagingTab({
                 ),
             },
         ],
-        [canWrite, requestDelete],
+        [canWrite, openPrintReceipt, requestDelete],
     )
 
     return (
-        <div className="space-y-5">
+        <>
+        <div
+            className={
+                printReceiptState.open ? 'no-print space-y-5' : 'space-y-5'
+            }
+        >
             {/* Strict Oil FIFO Queue Strip */}
             <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
                 <div className="mb-3 flex items-center justify-between gap-2">
@@ -638,10 +653,7 @@ export function PackagingTab({
                             icon={<PiPrinterDuotone aria-hidden="true" />}
                             disabled={packaging.length === 0}
                             onClick={() =>
-                                setPrintReceiptState({
-                                    open: true,
-                                    packageNo: packaging[0]?.packageNo ?? null,
-                                })
+                                openPrintReceipt(packaging[0]?.packageNo ?? null)
                             }
                         >
                             พิมพ์ใบรับเข้า Store
@@ -819,16 +831,17 @@ export function PackagingTab({
                     </div>
                 </Form>
             </CrudSlideDrawer>
-
-            {printReceiptState.open && packaging.length > 0 && (
-                <PackagingReceiptPrintModal
-                    packages={packaging}
-                    initialPackageNo={printReceiptState.packageNo}
-                    onClose={() =>
-                        setPrintReceiptState({ open: false, packageNo: null })
-                    }
-                />
-            )}
         </div>
+
+        {!onPrintReceipt && printReceiptState.open && packaging.length > 0 && (
+            <PackagingReceiptPrintModal
+                packages={packaging}
+                initialPackageNo={printReceiptState.packageNo}
+                onClose={() =>
+                    setPrintReceiptState({ open: false, packageNo: null })
+                }
+            />
+        )}
+        </>
     )
 }

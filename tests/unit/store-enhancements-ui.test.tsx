@@ -487,7 +487,7 @@ describe('Store Enhancements UI (Tanks, Drum/IBC Tare, Delivery Note Print)', ()
         expect(within(dialog).getAllByText('1,800 kg')).toHaveLength(2)
     })
 
-    it('opens PackagingReceiptPrintModal when clicking Print icon on a row in PackagingTab', async () => {
+    it('opens PackagingReceiptPrintModal with no-print wrapper in standalone mode and delegates to onPrintReceipt when provided', async () => {
         const samplePackage: PackagingRow = {
             packageNo: 'PK-261222-09',
             packagedAt: '2026-12-22T02:00:00.000Z',
@@ -500,7 +500,7 @@ describe('Store Enhancements UI (Tanks, Drum/IBC Tare, Delivery Note Print)', ()
             netKg: '1600.000',
         }
 
-        vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        const makeResp = () =>
             new Response(
                 JSON.stringify({
                     ok: true,
@@ -514,10 +514,11 @@ describe('Store Enhancements UI (Tanks, Drum/IBC Tare, Delivery Note Print)', ()
                     status: 200,
                     headers: { 'Content-Type': 'application/json' },
                 },
-            ),
-        )
+            )
 
-        render(
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async () => makeResp())
+
+        const { container } = render(
             <PackagingTab
                 canWrite={false}
                 refreshVersion={0}
@@ -540,5 +541,35 @@ describe('Store Enhancements UI (Tanks, Drum/IBC Tare, Delivery Note Print)', ()
         })
         expect(within(dialog).getByText('Doc No. : FM-STO-005')).toBeInTheDocument()
         expect(within(dialog).getByText('No. PK-261222-09')).toBeInTheDocument()
+        // Table content wrapper must be marked no-print and modal must NOT be inside it
+        const noPrintWrapper = container.querySelector('.no-print')
+        expect(noPrintWrapper).not.toBeNull()
+        expect(noPrintWrapper?.contains(dialog)).toBe(false)
+
+        cleanup()
+
+        const onPrintReceipt = vi.fn()
+        render(
+            <PackagingTab
+                canWrite={false}
+                refreshVersion={0}
+                onDataChanged={vi.fn()}
+                onActionMessage={vi.fn()}
+                onPageError={vi.fn()}
+                onPrintReceipt={onPrintReceipt}
+                onOpenAuditDialog={vi.fn()}
+                onCloseAuditDialog={vi.fn()}
+                onSetAuditSubmitting={vi.fn()}
+            />,
+        )
+
+        const delegatedBtn = await screen.findByRole('button', {
+            name: 'Print Store Receipt PK-261222-09',
+        })
+        fireEvent.click(delegatedBtn)
+        expect(onPrintReceipt).toHaveBeenCalledWith(
+            [samplePackage],
+            'PK-261222-09',
+        )
     })
 })
