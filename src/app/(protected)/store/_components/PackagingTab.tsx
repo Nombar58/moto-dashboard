@@ -7,6 +7,7 @@ import {
     PiPackageDuotone,
     PiPencilSimpleDuotone,
     PiPlusCircleDuotone,
+    PiPrinterDuotone,
     PiQueueDuotone,
     PiTrashDuotone,
 } from 'react-icons/pi'
@@ -34,6 +35,7 @@ import {
     type SelectOption,
 } from './store-utils'
 import type { AuditDialogRequest } from './TankPutAwayTab'
+import { PackagingReceiptPrintModal } from './PackagingReceiptPrintModal'
 import {
     extractDrumIbcContainerCount,
     summarizeDrumIbcTare,
@@ -93,6 +95,10 @@ export function PackagingTab({
     const [tarePerUnitInput, setTarePerUnitInput] = useState('15')
     const [formError, setFormError] = useState<string | null>(null)
     const [submitting, setSubmitting] = useState(false)
+    const [printReceiptState, setPrintReceiptState] = useState<{
+        open: boolean
+        packageNo: string | null
+    }>({ open: false, packageNo: null })
 
     const loadData = useCallback(async () => {
         setLoading(true)
@@ -497,24 +503,36 @@ export function PackagingTab({
                 id: 'actions',
                 header: 'Actions',
                 enableSorting: false,
-                cell: ({ row }) =>
-                    canWrite ? (
-                        <div className="flex items-center gap-1.5">
-                            <IconActionButton
-                                icon={<PiPencilSimpleDuotone />}
-                                label={`Edit ${row.original.packageNo}`}
-                                onClick={() => openEditDrawer(row.original)}
-                            />
-                            <IconActionButton
-                                icon={<PiTrashDuotone />}
-                                label={`Delete ${row.original.packageNo}`}
-                                tone="danger"
-                                onClick={() => requestDelete(row.original)}
-                            />
-                        </div>
-                    ) : (
-                        <span className="text-xs text-gray-400">Read-only</span>
-                    ),
+                cell: ({ row }) => (
+                    <div className="flex items-center gap-1.5">
+                        <IconActionButton
+                            icon={<PiPrinterDuotone />}
+                            label={`Print Store Receipt ${row.original.packageNo}`}
+                            tone="primary"
+                            onClick={() =>
+                                setPrintReceiptState({
+                                    open: true,
+                                    packageNo: row.original.packageNo,
+                                })
+                            }
+                        />
+                        {canWrite && (
+                            <>
+                                <IconActionButton
+                                    icon={<PiPencilSimpleDuotone />}
+                                    label={`Edit ${row.original.packageNo}`}
+                                    onClick={() => openEditDrawer(row.original)}
+                                />
+                                <IconActionButton
+                                    icon={<PiTrashDuotone />}
+                                    label={`Delete ${row.original.packageNo}`}
+                                    tone="danger"
+                                    onClick={() => requestDelete(row.original)}
+                                />
+                            </>
+                        )}
+                    </div>
+                ),
             },
         ],
         [canWrite, requestDelete],
@@ -613,16 +631,34 @@ export function PackagingTab({
                     loading ? 'Loading packages...' : 'No packages found'
                 }
                 toolbarActions={
-                    canWrite ? (
+                    <div className="flex flex-wrap items-center gap-2">
                         <Button
                             size="sm"
-                            variant="solid"
-                            icon={<PiPlusCircleDuotone aria-hidden="true" />}
-                            onClick={openCreateDrawer}
+                            variant="default"
+                            icon={<PiPrinterDuotone aria-hidden="true" />}
+                            disabled={packaging.length === 0}
+                            onClick={() =>
+                                setPrintReceiptState({
+                                    open: true,
+                                    packageNo: packaging[0]?.packageNo ?? null,
+                                })
+                            }
                         >
-                            + Package
+                            พิมพ์ใบรับเข้า Store
                         </Button>
-                    ) : undefined
+                        {canWrite && (
+                            <Button
+                                size="sm"
+                                variant="solid"
+                                icon={
+                                    <PiPlusCircleDuotone aria-hidden="true" />
+                                }
+                                onClick={openCreateDrawer}
+                            >
+                                + Package
+                            </Button>
+                        )}
+                    </div>
                 }
             />
 
@@ -783,6 +819,16 @@ export function PackagingTab({
                     </div>
                 </Form>
             </CrudSlideDrawer>
+
+            {printReceiptState.open && packaging.length > 0 && (
+                <PackagingReceiptPrintModal
+                    packages={packaging}
+                    initialPackageNo={printReceiptState.packageNo}
+                    onClose={() =>
+                        setPrintReceiptState({ open: false, packageNo: null })
+                    }
+                />
+            )}
         </div>
     )
 }

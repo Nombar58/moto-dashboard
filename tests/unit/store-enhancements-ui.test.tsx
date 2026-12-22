@@ -13,6 +13,7 @@ import { TankPutAwayTab } from '@/app/(protected)/store/_components/TankPutAwayT
 import { PackagingTab } from '@/app/(protected)/store/_components/PackagingTab'
 import { ConsolidationsTab } from '@/app/(protected)/production/_components/ConsolidationsTab'
 import { DeliveryNotePrintModal } from '@/app/(protected)/store/_components/DeliveryNotePrintModal'
+import { PackagingReceiptPrintModal } from '@/app/(protected)/store/_components/PackagingReceiptPrintModal'
 import type {
     DeliveryRow,
     PackagingRow,
@@ -412,5 +413,139 @@ describe('Store Enhancements UI (Tanks, Drum/IBC Tare, Delivery Note Print)', ()
         expect(screen.getByText('Prepared By (Store)')).toBeInTheDocument()
         expect(screen.getByText('Customer Received By')).toBeInTheDocument()
         expect(screen.queryByText(/Driver \/ Carrier/i)).not.toBeInTheDocument()
+    })
+
+    it('renders PackagingReceiptPrintModal with FM-STO-005, required fields, Production/Store signatures, and CL Lot toggle', () => {
+        const samplePackages: PackagingRow[] = [
+            {
+                packageNo: 'PK-261222-01',
+                packagedAt: '2026-12-22T02:00:00.000Z',
+                clLotNo: 'CL-261222-01',
+                tankCode: 'TANK-01',
+                packagingTypeCode: 'DRUM',
+                containerNo: '5 DRUM',
+                grossKg: '1075.000',
+                tareKg: '75.000',
+                netKg: '1000.000',
+                tank: { code: 'TANK-01', name: 'Tank 1' },
+            },
+            {
+                packageNo: 'PK-261222-02',
+                packagedAt: '2026-12-22T03:00:00.000Z',
+                clLotNo: 'CL-261222-01',
+                tankCode: 'TANK-01',
+                packagingTypeCode: 'IBC',
+                containerNo: '1 IBC',
+                grossKg: '860.000',
+                tareKg: '60.000',
+                netKg: '800.000',
+                tank: { code: 'TANK-01', name: 'Tank 1' },
+            },
+        ]
+
+        render(
+            <PackagingReceiptPrintModal
+                packages={samplePackages}
+                initialPackageNo="PK-261222-01"
+                onClose={vi.fn()}
+            />,
+        )
+
+        expect(
+            screen.getByText('ใบรับสินค้าเข้าคลัง (STORE RECEIVING SLIP)'),
+        ).toBeInTheDocument()
+        expect(screen.getByText('Doc No. : FM-STO-005')).toBeInTheDocument()
+        expect(screen.getByText('No. PK-261222-01')).toBeInTheDocument()
+
+        const dialog = screen.getByRole('dialog', {
+            name: 'Store Receiving Slip PK-261222-01',
+        })
+        expect(within(dialog).getByText('Package No')).toBeInTheDocument()
+        expect(within(dialog).getByText('Packaged At')).toBeInTheDocument()
+        expect(within(dialog).getByText('CL Lot')).toBeInTheDocument()
+        expect(within(dialog).getByText('Type')).toBeInTheDocument()
+        expect(within(dialog).getByText('Container')).toBeInTheDocument()
+        expect(
+            within(dialog).getByText('Gross / Tare (kg)'),
+        ).toBeInTheDocument()
+        expect(within(dialog).getByText('Net (kg)')).toBeInTheDocument()
+
+        expect(within(dialog).getByText('PK-261222-01')).toBeInTheDocument()
+        expect(
+            within(dialog).queryByText('PK-261222-02'),
+        ).not.toBeInTheDocument()
+        expect(within(dialog).getByText('5 DRUM')).toBeInTheDocument()
+        expect(
+            within(dialog).getAllByText('1,075 / 75').length,
+        ).toBeGreaterThanOrEqual(1)
+        expect(
+            within(dialog).getByText('ผู้ส่งมอบ / ฝ่ายผลิต (Production)'),
+        ).toBeInTheDocument()
+        expect(
+            within(dialog).getByText('ผู้รับสินค้า / ฝ่ายคลังสินค้า (Store)'),
+        ).toBeInTheDocument()
+
+        // Toggle same CL Lot
+        fireEvent.click(
+            within(dialog).getByLabelText('แสดงทุกรายการใน CL Lot เดียวกัน'),
+        )
+        expect(within(dialog).getByText('No. CL-261222-01')).toBeInTheDocument()
+        expect(within(dialog).getByText('PK-261222-02')).toBeInTheDocument()
+        expect(within(dialog).getAllByText('1,800 kg')).toHaveLength(2)
+    })
+
+    it('opens PackagingReceiptPrintModal when clicking Print icon on a row in PackagingTab', async () => {
+        const samplePackage: PackagingRow = {
+            packageNo: 'PK-261222-09',
+            packagedAt: '2026-12-22T02:00:00.000Z',
+            clLotNo: 'CL-261222-09',
+            tankCode: 'TANK-02',
+            packagingTypeCode: 'IBC',
+            containerNo: '2 IBC',
+            grossKg: '1720.000',
+            tareKg: '120.000',
+            netKg: '1600.000',
+        }
+
+        vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+            new Response(
+                JSON.stringify({
+                    ok: true,
+                    data: {
+                        packaging: [samplePackage],
+                        consolidations: [],
+                        packagingTypes: [],
+                    },
+                }),
+                {
+                    status: 200,
+                    headers: { 'Content-Type': 'application/json' },
+                },
+            ),
+        )
+
+        render(
+            <PackagingTab
+                canWrite={false}
+                refreshVersion={0}
+                onDataChanged={vi.fn()}
+                onActionMessage={vi.fn()}
+                onPageError={vi.fn()}
+                onOpenAuditDialog={vi.fn()}
+                onCloseAuditDialog={vi.fn()}
+                onSetAuditSubmitting={vi.fn()}
+            />,
+        )
+
+        const printRowBtn = await screen.findByRole('button', {
+            name: 'Print Store Receipt PK-261222-09',
+        })
+        fireEvent.click(printRowBtn)
+
+        const dialog = await screen.findByRole('dialog', {
+            name: 'Store Receiving Slip PK-261222-09',
+        })
+        expect(within(dialog).getByText('Doc No. : FM-STO-005')).toBeInTheDocument()
+        expect(within(dialog).getByText('No. PK-261222-09')).toBeInTheDocument()
     })
 })
