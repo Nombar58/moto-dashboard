@@ -336,7 +336,7 @@ describe('Store Enhancements UI (Tanks, Drum/IBC Tare, Delivery Note Print)', ()
         ).not.toBeInTheDocument()
     })
 
-    it('renders FM-STO-005, omits Customer code/Contact, simplifies Lot Traceability to CL only, and removes Driver / Carrier on DeliveryNotePrintModal', () => {
+    it('omits Doc No. FM-STO-005, omits Customer code/Contact, simplifies Lot Traceability to CL only, and removes Driver / Carrier on DeliveryNotePrintModal', () => {
         const sampleDelivery: DeliveryRow = {
             deliveryNo: 'DN-261214-01',
             soNumber: 'SO-261214-01',
@@ -384,16 +384,9 @@ describe('Store Enhancements UI (Tanks, Drum/IBC Tare, Delivery Note Print)', ()
         )
 
         expect(screen.getByText('DELIVERY NOTE (DN)')).toBeInTheDocument()
-        const formDocNoEl = screen.getByText('Doc No. : FM-STO-005')
-        const dnNoEl = screen.getByText('No. DN-261214-01')
-        expect(formDocNoEl).toBeInTheDocument()
-        expect(dnNoEl).toBeInTheDocument()
-        expect(
-            Boolean(
-                formDocNoEl.compareDocumentPosition(dnNoEl) &
-                    Node.DOCUMENT_POSITION_FOLLOWING,
-            ),
-        ).toBe(true)
+        expect(screen.getByText('No. DN-261214-01')).toBeInTheDocument()
+        expect(screen.queryByText(/Doc No\./i)).not.toBeInTheDocument()
+        expect(screen.queryByText(/FM-STO-005/i)).not.toBeInTheDocument()
 
         expect(screen.queryByText(/Customer code/i)).not.toBeInTheDocument()
         expect(screen.queryByText(/Contact :/i)).not.toBeInTheDocument()

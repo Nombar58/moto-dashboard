@@ -33,7 +33,6 @@ export function DeliveryNotePrintModal({
             <FormalA4DocumentSheet
                 previewTitle={`Delivery Note · ${delivery.deliveryNo}`}
                 docTitle="DELIVERY NOTE (DN)"
-                formDocNo="FM-STO-005"
                 docNo={delivery.deliveryNo}
                 onClose={onClose}
             >
