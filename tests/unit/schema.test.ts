@@ -46,6 +46,9 @@ const EXPECTED_MODELS = [
   'SalesOrderLine',
   'Delivery',
   'DeliveryItem',
+  // Maintenance & Calibration (2)
+  'CalibrationInstrument',
+  'CalibrationLog',
 ] as const
 
 const EXPECTED_ENUMS: Record<string, string[]> = {
@@ -78,6 +81,7 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
   QaStage: ['POST_PRODUCTION', 'POST_CONSOLIDATION', 'CRACKLING'],
   QaResult: ['PASS', 'FAIL'],
   PackagingTypeCode: ['DRUM', 'IBC', 'TANK_CAR'],
+  CalibrationScheduleType: ['DATE', 'TEXT'],
 }
 
 function extractBlock(schema: string, kind: 'model' | 'enum', name: string): string {

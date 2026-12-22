@@ -33,7 +33,14 @@ const SECTION_DEFINITIONS: ReadonlyArray<{
     {
         id: 'operations',
         label: 'OPERATIONS',
-        keys: ['productionPlan', 'purchase', 'store', 'production', 'qa'],
+        keys: [
+            'productionPlan',
+            'purchase',
+            'store',
+            'production',
+            'qa',
+            'calibration',
+        ],
     },
     {
         id: 'system',

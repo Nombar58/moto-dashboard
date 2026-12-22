@@ -11,6 +11,7 @@ export type ErpResource =
     | 'store'
     | 'production'
     | 'qa'
+    | 'calibration'
     | 'traceability'
     | 'admin_users'
     | 'profile'
@@ -36,6 +37,7 @@ const RBAC_MATRIX: Record<Role, RolePermissionMap> = {
         store: ['read', 'write', 'export'],
         production: ['read', 'write', 'export'],
         qa: ['read', 'write', 'export'],
+        calibration: ['read', 'write', 'export'],
         traceability: ['read', 'export'],
         admin_users: ['read', 'write'],
         profile: ['read', 'write'],
@@ -49,6 +51,7 @@ const RBAC_MATRIX: Record<Role, RolePermissionMap> = {
         store: ['read', 'export'],
         production: ['read', 'export'],
         qa: ['read', 'export'],
+        calibration: ['read', 'export'],
         traceability: ['read', 'export'],
         admin_users: [],
         profile: ['read', 'write'],
@@ -62,6 +65,7 @@ const RBAC_MATRIX: Record<Role, RolePermissionMap> = {
         store: ['read'],
         production: ['read'],
         qa: ['read'],
+        calibration: ['read'],
         traceability: ['read', 'export'],
         admin_users: [],
         profile: ['read', 'write'],
@@ -75,6 +79,7 @@ const RBAC_MATRIX: Record<Role, RolePermissionMap> = {
         store: ['read'],
         production: [],
         qa: [],
+        calibration: ['read'],
         traceability: ['read'],
         admin_users: [],
         profile: ['read', 'write'],
@@ -88,6 +93,7 @@ const RBAC_MATRIX: Record<Role, RolePermissionMap> = {
         store: ['read', 'write', 'export'],
         production: ['read'],
         qa: ['read'],
+        calibration: ['read'],
         traceability: ['read', 'export'],
         admin_users: [],
         profile: ['read', 'write'],
@@ -101,6 +107,7 @@ const RBAC_MATRIX: Record<Role, RolePermissionMap> = {
         store: ['read'],
         production: ['read', 'write', 'export'],
         qa: ['read'],
+        calibration: ['read', 'write', 'export'],
         traceability: ['read', 'export'],
         admin_users: [],
         profile: ['read', 'write'],
@@ -114,6 +121,7 @@ const RBAC_MATRIX: Record<Role, RolePermissionMap> = {
         store: ['read'],
         production: ['read'],
         qa: ['read', 'write', 'export'],
+        calibration: ['read', 'write', 'export'],
         traceability: ['read', 'export'],
         admin_users: [],
         profile: ['read', 'write'],
@@ -328,6 +336,13 @@ export function canAccessPath(
 
     if (matchesPrefix(path, '/qa') || matchesPrefix(path, '/api/qa')) {
         return hasPermission(role, 'qa', 'read')
+    }
+
+    if (
+        matchesPrefix(path, '/calibration') ||
+        matchesPrefix(path, '/api/calibration')
+    ) {
+        return hasPermission(role, 'calibration', 'read')
     }
 
     if (

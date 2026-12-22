@@ -72,6 +72,11 @@ enum PackagingTypeCode {
   TANK_CAR
 }
 
+enum CalibrationScheduleType {
+  DATE
+  TEXT
+}
+
 // ============================================================================
 // 1. Auth, RBAC & System (4 Models)
 // ============================================================================
@@ -105,6 +110,7 @@ model User {
   batches                Batch[]
   qaInspections          QaInspection[]
   coaCertificates        CoaCertificate[]
+  calibrationLogs        CalibrationLog[]
 
   @@index([role, status])
   @@map("users")
@@ -730,4 +736,53 @@ model DeliveryItem {
   @@index([deliveryNo])
   @@index([ckLotNo])
   @@map("delivery_items")
+}
+
+// ============================================================================
+// 5. Maintenance & Calibration Register (FM-MNT-004)
+// ============================================================================
+
+model CalibrationInstrument {
+  id                 Int                     @id @default(autoincrement())
+  sortOrder          Int                     @default(0) @map("sort_order")
+  instrumentName     String                  @map("instrument_name") @db.VarChar(160)
+  location           String                  @db.VarChar(160)
+  serialNo           String                  @unique @map("serial_no") @db.VarChar(100)
+  frequencyLabel     String                  @map("frequency_label") @db.VarChar(64)
+  frequencyMonths    Int?                    @map("frequency_months")
+  scheduleType       CalibrationScheduleType @default(DATE) @map("schedule_type")
+  lastCalibratedAt   DateTime?               @map("last_calibrated_at") @db.DateTime(0)
+  nextDueAt          DateTime?               @map("next_due_at") @db.DateTime(0)
+  lastCalibratedText String?                 @map("last_calibrated_text") @db.VarChar(120)
+  nextDueText        String?                 @map("next_due_text") @db.VarChar(120)
+  note               String?                 @db.Text
+  active             Boolean                 @default(true)
+  createdAt          DateTime                @default(now()) @map("created_at") @db.DateTime(0)
+  updatedAt          DateTime                @updatedAt @map("updated_at") @db.DateTime(0)
+
+  logs CalibrationLog[]
+
+  @@index([sortOrder, id])
+  @@index([nextDueAt])
+  @@map("calibration_instruments")
+}
+
+model CalibrationLog {
+  id               Int       @id @default(autoincrement())
+  instrumentId     Int       @map("instrument_id")
+  calibratedAt     DateTime  @map("calibrated_at") @db.DateTime(0)
+  nextDueAt        DateTime? @map("next_due_at") @db.DateTime(0)
+  result           QaResult  @default(PASS)
+  certificateNo    String?   @map("certificate_no") @db.VarChar(100)
+  calibratedBy     String?   @map("calibrated_by") @db.VarChar(160)
+  note             String?   @db.Text
+  recordedByUserId Int?      @map("recorded_by_user_id")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.DateTime(0)
+
+  instrument CalibrationInstrument @relation(fields: [instrumentId], references: [id], onDelete: Cascade)
+  recordedBy User?                 @relation(fields: [recordedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([instrumentId, calibratedAt])
+  @@index([recordedByUserId])
+  @@map("calibration_logs")
 }

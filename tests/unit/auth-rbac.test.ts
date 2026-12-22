@@ -210,6 +210,7 @@ describe('7-Role RBAC Permission Matrix', () => {
         'store',
         'production',
         'qa',
+        'calibration',
         'traceability',
         'admin_users',
         'profile',
@@ -228,6 +229,7 @@ describe('7-Role RBAC Permission Matrix', () => {
             store: ['read', 'write', 'export'],
             production: ['read', 'write', 'export'],
             qa: ['read', 'write', 'export'],
+            calibration: ['read', 'write', 'export'],
             traceability: ['read', 'export'],
             admin_users: ['read', 'write'],
             profile: ['read', 'write'],
@@ -241,6 +243,7 @@ describe('7-Role RBAC Permission Matrix', () => {
             store: ['read', 'export'],
             production: ['read', 'export'],
             qa: ['read', 'export'],
+            calibration: ['read', 'export'],
             traceability: ['read', 'export'],
             admin_users: [],
             profile: ['read', 'write'],
@@ -254,6 +257,7 @@ describe('7-Role RBAC Permission Matrix', () => {
             store: ['read'],
             production: ['read'],
             qa: ['read'],
+            calibration: ['read'],
             traceability: ['read', 'export'],
             admin_users: [],
             profile: ['read', 'write'],
@@ -267,6 +271,7 @@ describe('7-Role RBAC Permission Matrix', () => {
             store: ['read'],
             production: [],
             qa: [],
+            calibration: ['read'],
             traceability: ['read'],
             admin_users: [],
             profile: ['read', 'write'],
@@ -280,6 +285,7 @@ describe('7-Role RBAC Permission Matrix', () => {
             store: ['read', 'write', 'export'],
             production: ['read'],
             qa: ['read'],
+            calibration: ['read'],
             traceability: ['read', 'export'],
             admin_users: [],
             profile: ['read', 'write'],
@@ -293,6 +299,7 @@ describe('7-Role RBAC Permission Matrix', () => {
             store: ['read'],
             production: ['read', 'write', 'export'],
             qa: ['read'],
+            calibration: ['read', 'write', 'export'],
             traceability: ['read', 'export'],
             admin_users: [],
             profile: ['read', 'write'],
@@ -306,6 +313,7 @@ describe('7-Role RBAC Permission Matrix', () => {
             store: ['read'],
             production: ['read'],
             qa: ['read', 'write', 'export'],
+            calibration: ['read', 'write', 'export'],
             traceability: ['read', 'export'],
             admin_users: [],
             profile: ['read', 'write'],
@@ -345,6 +353,27 @@ describe('7-Role RBAC Permission Matrix', () => {
         expect(() =>
             requirePermission(makeSession('QA'), 'qa', 'write'),
         ).not.toThrow()
+        expect(() =>
+            requirePermission(makeSession('QA'), 'calibration', 'write'),
+        ).not.toThrow()
+        expect(() =>
+            requirePermission(makeSession('PRODUCTION'), 'calibration', 'write'),
+        ).not.toThrow()
+        expect(() =>
+            requirePermission(makeSession('SUPER_ADMIN'), 'calibration', 'write'),
+        ).not.toThrow()
+        expect(() =>
+            requirePermission(makeSession('STORE'), 'calibration', 'write'),
+        ).toThrow(ForbiddenError)
+        expect(() =>
+            requirePermission(makeSession('EXECUTIVE'), 'calibration', 'write'),
+        ).toThrow(ForbiddenError)
+        expect(() =>
+            requirePermission(makeSession('PURCHASE'), 'calibration', 'write'),
+        ).toThrow(ForbiddenError)
+        expect(() =>
+            requirePermission(makeSession('PLANNER'), 'calibration', 'write'),
+        ).toThrow(ForbiddenError)
         expect(() =>
             requirePermission(makeSession('QA'), 'store', 'read'),
         ).not.toThrow()
@@ -401,6 +430,13 @@ describe('7-Role RBAC Permission Matrix', () => {
         expect(canAccessPath('QA', '/qa')).toBe(true)
         expect(canAccessPath('QA', '/store')).toBe(true)
         expect(canAccessPath('QA', '/purchase')).toBe(false)
+        expect(canAccessPath('PURCHASE', '/calibration')).toBe(true)
+        expect(canAccessPath('STORE', '/calibration')).toBe(true)
+        expect(canAccessPath('PRODUCTION', '/calibration')).toBe(true)
+        expect(canAccessPath('QA', '/calibration')).toBe(true)
+        expect(canAccessPath('PLANNER', '/calibration')).toBe(true)
+        expect(canAccessPath('EXECUTIVE', '/calibration')).toBe(true)
+        expect(canAccessPath('SUPER_ADMIN', '/calibration')).toBe(true)
 
         // Department dashboard scoping
         expect(

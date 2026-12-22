@@ -52,6 +52,10 @@ export const protectedRoutes: Routes = {
             'QA',
         ],
     },
+    '/calibration': {
+        key: 'calibration',
+        authority: [],
+    },
     '/traceability': {
         key: 'traceability',
         authority: [],

@@ -158,6 +158,16 @@ const navigationConfig: NavigationTree[] = [
         subMenu: [],
     },
     {
+        key: 'calibration',
+        path: '/calibration',
+        title: 'Calibration',
+        translateKey: 'nav.calibration',
+        icon: 'calibration',
+        type: NAV_ITEM_TYPE_ITEM,
+        authority: ALL_ROLES,
+        subMenu: [],
+    },
+    {
         key: 'traceability',
         path: '/traceability',
         title: 'Traceability',
