@@ -404,6 +404,10 @@ describe('Store Enhancements UI (Tanks, Drum/IBC Tare, Delivery Note Print)', ()
         expect(screen.queryByText(/TK-01/)).not.toBeInTheDocument()
         expect(screen.queryByText(/Pkg:/)).not.toBeInTheDocument()
 
+        expect(screen.getByText('Grade :')).toBeInTheDocument()
+        expect(screen.getByText('REGULAR')).toBeInTheDocument()
+        expect(screen.queryByText(/Cargo Type/i)).not.toBeInTheDocument()
+
         expect(screen.getByText('MOTO FOODS CO.,LTD.')).toBeInTheDocument()
         expect(screen.getByText('Prepared By (Store)')).toBeInTheDocument()
         expect(screen.getByText('Customer Received By')).toBeInTheDocument()

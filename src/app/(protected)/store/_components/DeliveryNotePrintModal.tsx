@@ -79,13 +79,8 @@ export function DeliveryNotePrintModal({
                     <dt className="text-gray-900">Vehicle No. :</dt>
                     <dd className="text-black">{delivery.vehicleNo ?? '—'}</dd>
 
-                    <dt className="text-gray-900">Cargo Type :</dt>
-                    <dd className="text-black">
-                        {isPackagedOil
-                            ? 'PACKAGED TALLOW OIL'
-                            : 'RENDERED CRACKLING'}{' '}
-                        ({delivery.items.length} items)
-                    </dd>
+                    <dt className="text-gray-900">Grade :</dt>
+                    <dd className="text-black">REGULAR</dd>
                 </dl>
 
                 {/* Delivery Items Table */}
