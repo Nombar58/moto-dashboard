@@ -1734,12 +1734,12 @@ export default function StorePage() {
                 id: 'dates',
                 header: 'Requested / Needed',
                 accessorFn: (row) =>
-                    `${formatDateTimeDisplay(row.requestedAt)} ${formatDateTimeDisplay(row.neededAt)}`,
+                    `${formatDateIsoDisplay(row.requestedAt)} ${formatDateIsoDisplay(row.neededAt)}`,
                 cell: ({ row }) => (
                     <div className="font-mono text-xs tabular-nums">
-                        <div>{formatDateTimeDisplay(row.original.requestedAt)}</div>
+                        <div>{formatDateIsoDisplay(row.original.requestedAt)}</div>
                         <div className="text-gray-500">
-                            Need: {formatDateTimeDisplay(row.original.neededAt)}
+                            Need: {formatDateIsoDisplay(row.original.neededAt)}
                         </div>
                     </div>
                 ),

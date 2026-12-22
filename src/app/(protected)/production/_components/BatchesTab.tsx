@@ -23,7 +23,7 @@ import {
 } from '@/components/erp'
 import {
     extractApiErrorMessage,
-    formatDateTimeDisplay,
+    formatDateIsoDisplay,
     formatKg,
     toDateTimeLocalValue,
     toIsoStringFromLocal,
@@ -366,7 +366,7 @@ export function BatchesTab({
                             {row.original.batchNo}
                         </span>
                         <span className="text-xs text-gray-500 tabular-nums">
-                            {formatDateTimeDisplay(row.original.batchDate)}
+                            {formatDateIsoDisplay(row.original.batchDate)}
                         </span>
                     </div>
                 ),
