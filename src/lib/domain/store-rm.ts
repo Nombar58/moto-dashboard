@@ -58,6 +58,14 @@ export const REQUISITION_INCLUDE = {
                     lotNo: true,
                     receivingNo: true,
                     receivedAt: true,
+                    suppliers: {
+                        orderBy: { id: 'asc' },
+                        include: {
+                            supplier: {
+                                select: { code: true, name: true },
+                            },
+                        },
+                    },
                 },
             },
         },
@@ -67,6 +75,21 @@ export const REQUISITION_INCLUDE = {
         include: {
             cabinet: {
                 select: { code: true, name: true, room: true },
+            },
+            receiving: {
+                select: {
+                    lotNo: true,
+                    receivingNo: true,
+                    receivedAt: true,
+                    suppliers: {
+                        orderBy: { id: 'asc' },
+                        include: {
+                            supplier: {
+                                select: { code: true, name: true },
+                            },
+                        },
+                    },
+                },
             },
         },
     },

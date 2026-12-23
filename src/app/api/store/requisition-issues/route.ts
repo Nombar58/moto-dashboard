@@ -61,6 +61,14 @@ export async function GET(req: Request) {
                             lotNo: true,
                             receivingNo: true,
                             receivedAt: true,
+                            suppliers: {
+                                orderBy: { id: 'asc' },
+                                include: {
+                                    supplier: {
+                                        select: { code: true, name: true },
+                                    },
+                                },
+                            },
                         },
                     },
                     cabinet: {
@@ -82,6 +90,14 @@ export async function GET(req: Request) {
                             lotNo: true,
                             receivingNo: true,
                             receivedAt: true,
+                            suppliers: {
+                                orderBy: { id: 'asc' },
+                                include: {
+                                    supplier: {
+                                        select: { code: true, name: true },
+                                    },
+                                },
+                            },
                         },
                     },
                     cabinet: {

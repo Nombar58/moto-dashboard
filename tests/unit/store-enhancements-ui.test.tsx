@@ -14,6 +14,10 @@ import { PackagingTab } from '@/app/(protected)/store/_components/PackagingTab'
 import { ConsolidationsTab } from '@/app/(protected)/production/_components/ConsolidationsTab'
 import { DeliveryNotePrintModal } from '@/app/(protected)/store/_components/DeliveryNotePrintModal'
 import { PackagingReceiptPrintModal } from '@/app/(protected)/store/_components/PackagingReceiptPrintModal'
+import {
+    RequisitionDetailModal,
+    type RequisitionDetailRow,
+} from '@/app/(protected)/store/_components/RequisitionDetailModal'
 import type {
     DeliveryRow,
     PackagingRow,
@@ -571,5 +575,116 @@ describe('Store Enhancements UI (Tanks, Drum/IBC Tare, Delivery Note Print)', ()
             [samplePackage],
             'PK-261222-09',
         )
+    })
+
+    it('renders RequisitionDetailModal with RM details, metrics, and Sup Code badges for issues and returns', () => {
+        const sampleReq: RequisitionDetailRow = {
+            requisitionNo: 'RQ-261223-01',
+            requestedAt: '2026-12-23T01:00:00.000Z',
+            neededAt: '2026-12-23T02:00:00.000Z',
+            rawMaterialSku: 'BEEF-FAT',
+            kg: '2500.000',
+            note: 'Batch morning run',
+            rawMaterial: { sku: 'BEEF-FAT', name: 'ไขมันวัว' },
+            batch: { batchNo: 'BT-261223-01', startedAt: null },
+            requestedKg: 2500,
+            issuedKg: 2000,
+            returnedKg: 200,
+            netIssuedKg: 1800,
+            pendingKg: 700,
+            issues: [
+                {
+                    id: 1,
+                    requisitionNo: 'RQ-261223-01',
+                    round: 1,
+                    issuedAt: '2026-12-23T01:15:00.000Z',
+                    lotNo: 'RM-261220-01',
+                    cabinetCode: 'CS-002',
+                    zoneCode: 'Z1',
+                    kg: '1200.000',
+                    receiving: {
+                        lotNo: 'RM-261220-01',
+                        receivingNo: 'RCV-261220-001',
+                        receivedAt: '2026-12-20T00:00:00.000Z',
+                        suppliers: [
+                            {
+                                id: 1,
+                                supplierCode: 'TH-MYC',
+                                supplier: {
+                                    code: 'TH-MYC',
+                                    name: 'Mittraphap Abattoir',
+                                },
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: 2,
+                    requisitionNo: 'RQ-261223-01',
+                    round: 2,
+                    issuedAt: '2026-12-23T01:30:00.000Z',
+                    lotNo: 'RM-261221-01',
+                    cabinetCode: 'CS-002',
+                    zoneCode: 'Z2',
+                    kg: '800.000',
+                    receiving: {
+                        lotNo: 'RM-261221-01',
+                        receivingNo: 'RCV-261221-001',
+                        receivedAt: '2026-12-21T00:00:00.000Z',
+                        suppliers: [
+                            {
+                                id: 2,
+                                supplierCode: 'TH-HAY',
+                                supplier: {
+                                    code: 'TH-HAY',
+                                    name: 'Hayabusa Foods',
+                                },
+                            },
+                        ],
+                    },
+                },
+            ],
+            returns: [
+                {
+                    id: 10,
+                    requisitionNo: 'RQ-261223-01',
+                    at: '2026-12-23T03:00:00.000Z',
+                    lotNo: 'RM-261221-01',
+                    cabinetCode: 'CS-002',
+                    zoneCode: 'Z2',
+                    kg: '200.000',
+                    receiving: {
+                        lotNo: 'RM-261221-01',
+                        receivingNo: 'RCV-261221-001',
+                        receivedAt: '2026-12-21T00:00:00.000Z',
+                        suppliers: [
+                            {
+                                id: 2,
+                                supplierCode: 'TH-HAY',
+                                supplier: {
+                                    code: 'TH-HAY',
+                                    name: 'Hayabusa Foods',
+                                },
+                            },
+                        ],
+                    },
+                },
+            ],
+        }
+
+        render(<RequisitionDetailModal requisition={sampleReq} onClose={vi.fn()} />)
+
+        expect(screen.getByText('RQ-261223-01')).toBeInTheDocument()
+        expect(screen.getByText('2,500 kg')).toBeInTheDocument()
+        expect(screen.getByText('2,000 kg')).toBeInTheDocument()
+        expect(screen.getByText('200 kg')).toBeInTheDocument()
+        expect(screen.getByText('1,800 kg')).toBeInTheDocument()
+        expect(screen.getByText('Pending: 700 kg')).toBeInTheDocument()
+
+        expect(screen.getByText('RM-261220-01')).toBeInTheDocument()
+        expect(screen.getByText('RCV-261220-001')).toBeInTheDocument()
+        expect(screen.getByText('CS-002 · Z1')).toBeInTheDocument()
+        expect(screen.getAllByText('TH-MYC').length).toBeGreaterThanOrEqual(2)
+        expect(screen.getAllByText('TH-HAY').length).toBeGreaterThanOrEqual(3)
     })
 })

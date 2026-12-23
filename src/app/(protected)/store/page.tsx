@@ -9,6 +9,7 @@ import {
     PiCheckCircleDuotone,
     PiClockCounterClockwiseDuotone,
     PiCylinderDuotone,
+    PiEyeDuotone,
     PiFunnelSimpleDuotone,
     PiMapPinDuotone,
     PiPackageDuotone,
@@ -51,6 +52,7 @@ import { RmReceivingTab } from './_components/RmReceivingTab'
 import { ReceivingSlipPrintModal } from './_components/ReceivingSlipPrintModal'
 import { RequisitionSlipPrintModal } from './_components/RequisitionSlipPrintModal'
 import { PackagingReceiptPrintModal } from './_components/PackagingReceiptPrintModal'
+import { RequisitionDetailModal } from './_components/RequisitionDetailModal'
 import {
     ColdZoneMapPanel,
     type ColdCabinetZoneMapModel,
@@ -139,6 +141,11 @@ interface RequisitionIssueRow {
         lotNo: string
         receivingNo: string
         receivedAt: string
+        suppliers?: Array<{
+            id: number
+            supplierCode: string
+            supplier?: { code: string; name: string } | null
+        }>
     } | null
     cabinet?: {
         code: string
@@ -164,6 +171,11 @@ interface RequisitionReturnRow {
         lotNo: string
         receivingNo: string
         receivedAt: string
+        suppliers?: Array<{
+            id: number
+            supplierCode: string
+            supplier?: { code: string; name: string } | null
+        }>
     } | null
     cabinet?: {
         code: string
@@ -388,6 +400,8 @@ export default function StorePage() {
         packages: PackagingRow[]
         packageNo: string | null
     }>({ open: false, packages: [], packageNo: null })
+    const [detailRequisition, setDetailRequisition] =
+        useState<RequisitionRow | null>(null)
 
     const rcvGroups = useMemo(
         () => groupReceivingsByRcv(receivings),
@@ -1792,36 +1806,47 @@ export default function StorePage() {
                 accessorFn: (row) =>
                     `${row.requestedKg} ${row.netIssuedKg} ${row.pendingKg}`,
                 cell: ({ row }) => (
-                    <div className="font-mono text-xs tabular-nums">
-                        <div className="font-semibold text-gray-900 dark:text-gray-100">
-                            {formatKg(row.original.netIssuedKg)} /{' '}
-                            {formatKg(row.original.requestedKg)} kg
-                        </div>
-                        <div className="text-gray-500">
-                            {row.original.isClosedPartial ? (
-                                <>
-                                    ปิดเบิกแล้ว (ขาด{' '}
-                                    {formatKg(
-                                        row.original.shortfallKg ??
-                                            Math.max(
-                                                0,
-                                                round3(
-                                                    row.original.requestedKg -
-                                                        row.original.netIssuedKg,
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="font-mono text-xs tabular-nums">
+                            <div className="font-semibold text-gray-900 dark:text-gray-100">
+                                {formatKg(row.original.netIssuedKg)} /{' '}
+                                {formatKg(row.original.requestedKg)} kg
+                            </div>
+                            <div className="text-gray-500">
+                                {row.original.isClosedPartial ? (
+                                    <>
+                                        ปิดเบิกแล้ว (ขาด{' '}
+                                        {formatKg(
+                                            row.original.shortfallKg ??
+                                                Math.max(
+                                                    0,
+                                                    round3(
+                                                        row.original
+                                                            .requestedKg -
+                                                            row.original
+                                                                .netIssuedKg,
+                                                    ),
                                                 ),
-                                            ),
-                                    )}{' '}
-                                    kg) • Ret:{' '}
-                                    {formatKg(row.original.returnedKg)} kg
-                                </>
-                            ) : (
-                                <>
-                                    Pending: {formatKg(row.original.pendingKg)}{' '}
-                                    kg • Ret: {formatKg(row.original.returnedKg)}{' '}
-                                    kg
-                                </>
-                            )}
+                                        )}{' '}
+                                        kg) • Ret:{' '}
+                                        {formatKg(row.original.returnedKg)} kg
+                                    </>
+                                ) : (
+                                    <>
+                                        Pending:{' '}
+                                        {formatKg(row.original.pendingKg)} kg •
+                                        Ret: {formatKg(row.original.returnedKg)}{' '}
+                                        kg
+                                    </>
+                                )}
+                            </div>
                         </div>
+                        <IconActionButton
+                            icon={<PiEyeDuotone />}
+                            label={`ดูรายละเอียดวัตถุดิบ ${row.original.requisitionNo}`}
+                            tone="primary"
+                            onClick={() => setDetailRequisition(row.original)}
+                        />
                     </div>
                 ),
             },
@@ -3372,6 +3397,11 @@ export default function StorePage() {
                         void auditDialog.onConfirm(reason)
                     }
                 }}
+            />
+
+            <RequisitionDetailModal
+                requisition={detailRequisition}
+                onClose={() => setDetailRequisition(null)}
             />
             </div>
 
