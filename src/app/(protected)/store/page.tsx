@@ -1592,6 +1592,41 @@ export default function StorePage() {
                 ),
             },
             {
+                id: 'suppliers',
+                header: 'Sup Code',
+                accessorFn: (row) =>
+                    (row.suppliers ?? [])
+                        .map(
+                            (s) =>
+                                `${s.supplierCode} ${s.supplier?.name ?? ''}`,
+                        )
+                        .join(' '),
+                cell: ({ row }) => {
+                    const uniqueSuppliers = Array.from(
+                        new Map(
+                            (row.original.suppliers ?? []).map((s) => [
+                                s.supplierCode,
+                                s.supplier?.name ?? s.supplierCode,
+                            ]),
+                        ).entries(),
+                    )
+                    if (uniqueSuppliers.length === 0) {
+                        return <span className="text-xs text-gray-400">—</span>
+                    }
+                    return (
+                        <div className="flex flex-wrap gap-1">
+                            {uniqueSuppliers.map(([code, name]) => (
+                                <span key={code} title={name}>
+                                    <Tag className="font-mono text-xs font-semibold">
+                                        {code}
+                                    </Tag>
+                                </span>
+                            ))}
+                        </div>
+                    )
+                },
+            },
+            {
                 id: 'cabinets',
                 header: 'Cabinet / Zone',
                 accessorFn: (row) =>
@@ -2405,7 +2440,7 @@ export default function StorePage() {
                                 data={filteredColdLots}
                                 columns={coldLotColumns}
                                 loading={loading}
-                                searchPlaceholder="Search FIFO lot queue, cabinet, or zone..."
+                                searchPlaceholder="Search FIFO lot queue, sup code, cabinet, or zone..."
                                 emptyLabel={
                                     loading
                                         ? 'Loading cold storage lots...'
